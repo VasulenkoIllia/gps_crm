@@ -78,9 +78,10 @@ export function SubscriberCreateDrawer({ open, onClose }: { open: boolean; onClo
       <ContactChannelFields prefix={["contact"]} />
       <h3 className="form-section-title">Перший платник</h3>
       <p className="form-note">
-        {type === "B2C" ? "ПІБ платника" : "Назва платника"} і податковий номер братимуться з даних клієнта.
+        {type === "B2C" ? "ПІБ платника" : "Назва платника, повна назва юрособи для рахунку"} і податковий номер
+        братимуться з даних клієнта. Змінити їх можна потім у вкладці «Платники».
       </p>
-      <PayerMethodFields prefix={["payer"]} />
+      <PayerMethodFields prefix={["payer"]} isFirst />
     </FormDrawer>
   );
 }

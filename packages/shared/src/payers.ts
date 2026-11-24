@@ -97,6 +97,15 @@ export const firstPayerFields = {
 export const firstPayerSchema = z.strictObject(firstPayerFields);
 export type FirstPayer = z.infer<typeof firstPayerSchema>;
 
+// payers.md П2: the first payer is the client itself, so a bill goes to the client's name unless another full legal
+// name came with it (К9: the form of a new client no longer asks for one)
+export function firstPayerOf(client: { name: string; taxId?: string | null; payer: FirstPayer }) {
+  const { name, payer } = client;
+  const isBill = REQUIRED_BY_METHOD[payer.paymentMethod].some(({ field }) => field === "legalName");
+  // A name of spaces trims to an empty one, and that is no name either
+  return { ...payer, name, taxId: client.taxId ?? null, legalName: payer.legalName || (isBill ? name : null) };
+}
+
 export const payerCreateSchema = z
   .strictObject({
     ...firstPayerFields,

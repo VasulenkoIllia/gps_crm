@@ -237,7 +237,9 @@ export async function createClient(page: Page, client: NewClient): Promise<numbe
     await form.getByLabel("Куди надсилати реквізити: телефон або пошта").fill(PAYER_PHONE);
   } else {
     await pick(page, "Спосіб оплати", "Рахунок");
-    await form.getByLabel("Повна назва юрособи").fill(`ТОВ ${client.name}`);
+    // К9: the first payer takes the client's name for a bill, and its terms are set on the payer later
+    await expect(form.getByLabel("Повна назва юрособи")).toHaveCount(0);
+    await expect(form.getByLabel("Умови оплати")).toHaveCount(0);
   }
   await pressInForm(page, "Створити");
   const created = page.getByText(/Клієнта створено, ID \d+/);

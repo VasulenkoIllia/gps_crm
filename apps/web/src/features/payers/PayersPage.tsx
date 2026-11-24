@@ -46,7 +46,7 @@ const COLUMNS: DataTableColumn<Payer>[] = [
     render: (_, row) => (
       <>
         {row.name}
-        {row.legalName && <div className="table-note">{row.legalName}</div>}
+        {row.legalName && row.legalName !== row.name && <div className="table-note">{row.legalName}</div>}
       </>
     ),
   },

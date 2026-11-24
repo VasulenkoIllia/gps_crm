@@ -14,6 +14,8 @@ const METHOD_OPTIONS = Object.entries(PAYMENT_METHODS).map(([value, label]) => (
 
 interface PayerFieldsProps {
   prefix?: string[];
+  // К9: the first payer of a new client takes the full legal name from the client and has no terms of its own yet
+  isFirst?: boolean;
   initial?: {
     paymentMethod?: PaymentMethod;
     legalName?: string | null;
@@ -33,9 +35,9 @@ export function usePaymentTaxId(name: string | string[], form?: FormInstance) {
 }
 
 // П8: only the fields of the chosen form of payment
-export function PayerMethodFields({ prefix = [], initial }: PayerFieldsProps) {
+export function PayerMethodFields({ prefix = [], isFirst = false, initial }: PayerFieldsProps) {
   const method = Form.useWatch([...prefix, "paymentMethod"]) as PaymentMethod | undefined;
-  const legalName = needs(method, "legalName");
+  const legalName = !isFirst && needs(method, "legalName");
   const vchasnoEmail = needs(method, "vchasnoEmail");
   const detailsContact = needs(method, "detailsContact");
   return (
@@ -85,13 +87,15 @@ export function PayerMethodFields({ prefix = [], initial }: PayerFieldsProps) {
           <Input autoComplete="off" />
         </Form.Item>
       )}
-      <Form.Item
-        label="Умови оплати"
-        name={[...prefix, "paymentTermsNote"]}
-        initialValue={initial?.paymentTermsNote ?? undefined}
-      >
-        <Input autoComplete="off" placeholder="Наприклад, не пізніше 10-го числа" />
-      </Form.Item>
+      {!isFirst && (
+        <Form.Item
+          label="Умови оплати"
+          name={[...prefix, "paymentTermsNote"]}
+          initialValue={initial?.paymentTermsNote ?? undefined}
+        >
+          <Input autoComplete="off" placeholder="Наприклад, не пізніше 10-го числа" />
+        </Form.Item>
+      )}
     </>
   );
 }

@@ -99,11 +99,10 @@ describe("the form of a client", () => {
     ).toEqual({});
   });
 
-  it("asks for the fields of the form of payment", () => {
+  it("asks for the fields of the form of payment, the full legal name aside: that is the client's name", () => {
     const payer = { paymentMethod: "vchasno" };
-    expect(problemsOf({ payer })).toMatchObject({
+    expect(problemsOf({ payer })).toEqual({
       taxId: "Вкажіть ЄДРПОУ або ІПН",
-      "payer.legalName": "Вкажіть повну назву юрособи для рахунку",
       "payer.vchasnoEmail": "Вкажіть пошту для відправки у «Вчасно»",
     });
     expect(problemsOf({ payer: { paymentMethod: "iban" } })).toMatchObject({

@@ -4,7 +4,7 @@ import { businessDateSchema, firstOfNextMonth, todayKyiv } from "./dates.ts";
 import { ID_SERIES_MAX, SUBSCRIBER_TYPE_KEYS, type SubscriberType } from "./id-series.ts";
 import { listCursorSchema, decodeListCursor } from "./list-cursor.ts";
 import { MONEY_MAX_KOP, parseMoneyToKop } from "./money.ts";
-import { paymentProblems, firstPayerSchema } from "./payers.ts";
+import { firstPayerOf, firstPayerSchema, paymentProblems } from "./payers.ts";
 import { BILLING_MODELS, emptyToNull, noteTextSchema, pageOf, versionField, type BillingModel } from "./references.ts";
 import { taxIdSchema } from "./tax-id.ts";
 import type { StatusMeta } from "./users.ts";
@@ -143,9 +143,7 @@ export const subscriberCreateSchema = z
   })
   .superRefine((subscriber, context) => {
     refineTaxId(subscriber, context);
-    const { legalName, vchasnoEmail, detailsContact, paymentMethod } = subscriber.payer;
-    const payer = { paymentMethod, legalName, vchasnoEmail, detailsContact, taxId: subscriber.taxId };
-    for (const { field, message } of paymentProblems(payer)) {
+    for (const { field, message } of paymentProblems(firstPayerOf(subscriber))) {
       // The tax number of the first payer is the client's own, so that is where a person fixes it
       context.addIssue({ code: "custom", path: field === "taxId" ? ["taxId"] : ["payer", field], message });
     }

@@ -83,6 +83,14 @@ describe("clients", () => {
       ]);
     });
 
+    it("gives a bill of the first payer the client's name when the form sends no full legal name (К9)", async () => {
+      const form = companyForm(client, { payer: { paymentMethod: "invoice" } });
+      const { id } = await client.createClient(form);
+
+      const payers = (await client.call("GET", `/subscribers/${id}/payers`)).json<{ items: object[] }>().items;
+      expect(payers).toEqual([expect.objectContaining({ name: "ТОВ Клієнт", legalName: "ТОВ Клієнт" })]);
+    });
+
     it("takes the ID from the series of the type", async () => {
       const person = await client.createClient();
       const company = await client.createClient(companyForm(client));

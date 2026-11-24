@@ -1,5 +1,6 @@
 import {
   dateText,
+  firstPayerOf,
   isTariffDateAllowed,
   planVersion,
   todayKyiv,
@@ -177,7 +178,7 @@ async function createFirstContact(tx: DbOrTx, id: string, input: SubscriberCreat
 
 // payers.md П2: the most frequent case, the client pays for itself
 async function createFirstPayer(tx: DbOrTx, id: string, input: SubscriberCreate, createdBy: string | null) {
-  const payerId = await payers.createPayer(tx, { ...input.payer, name: input.name, taxId: input.taxId }, createdBy);
+  const payerId = await payers.createPayer(tx, firstPayerOf(input), createdBy);
   await payers.linkPayer(tx, payerId, id, createdBy);
   return payerId;
 }
