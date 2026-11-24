@@ -130,6 +130,13 @@ describe("contacts", () => {
     });
   });
 
+  it("keeps a Bitrix24 open line code as the Telegram chat", async () => {
+    const telegramChatId = "imol|telegrambot|26|123456789|1001";
+    const id = await add({ channel: "telegram", viberChatId: null, telegramChatId });
+
+    expect(await find(id)).toMatchObject({ channel: "telegram", telegramChatId });
+  });
+
   it("wants the whole record on a change, and writes what changed", async () => {
     const id = await add();
     const contact = await find(id);

@@ -7,6 +7,8 @@ import utc from "dayjs/plugin/utc";
 // Dates of the system are Kyiv dates, whatever the device's zone: 05-ui-standard.md
 const APP_TIME_ZONE = "Europe/Kyiv";
 const DATE_TIME_FORMAT = "DD.MM.YYYY HH:mm";
+const DATE_FORMAT = "DD.MM.YYYY";
+const TIME_FORMAT = "HH:mm";
 export const DATE_VALUE_FORMAT = "YYYY-MM-DD";
 const DATE_VALUE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -17,6 +19,12 @@ dayjs.locale("uk");
 
 export function formatDateTime(value: string): string {
   return dayjs(value).tz().format(DATE_TIME_FORMAT);
+}
+
+// The same moment as two lines of a list cell, the time under the date
+export function formatDateTimeParts(value: string): { date: string; time: string } {
+  const moment = dayjs(value).tz();
+  return { date: moment.format(DATE_FORMAT), time: moment.format(TIME_FORMAT) };
 }
 
 // A business date has no zone to convert, so it is only turned around

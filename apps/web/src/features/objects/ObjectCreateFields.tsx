@@ -15,7 +15,7 @@ import { useReferenceOptions } from "../references/references.api";
 import { tariffVersionsOf } from "../subscribers/subscriber-form";
 import { searchSubscribers } from "../subscribers/subscribers.api";
 import { TariffFields } from "../subscribers/TariffFields";
-import { refuseRepeatedAddon, useAddonOptions } from "./object-form";
+import { refuseRepeatedAddon, statusFromLabel, useAddonOptions } from "./object-form";
 
 const NOTE_ROWS = 3;
 const STATUS_OPTIONS = Object.entries(OBJECT_STATUS_META).map(([value, { label }]) => ({
@@ -45,7 +45,7 @@ export function ObjectMainFields({ open, isClientFixed }: { open: boolean; isCli
       <Form.Item label="Статус" name="status" required initialValue="active">
         <DictSelect options={STATUS_OPTIONS} />
       </Form.Item>
-      <PastDateField label="Статус діє з" name="statusFrom" />
+      <PastDateField label={statusFromLabel(status)} name="statusFrom" />
       {status === "disconnected" && (
         <Form.Item
           label="Причина відключення"

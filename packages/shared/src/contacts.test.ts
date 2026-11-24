@@ -41,10 +41,20 @@ describe("the form of a contact", () => {
     });
   });
 
-  it("reads a Telegram chat as a number", () => {
+  it("keeps a Telegram chat as the CRM gives it", () => {
     const parsed = (telegramChatId: string) =>
       contactCreateSchema.safeParse(form({ channel: "telegram", telegramChatId }));
-    expect(parsed("-1001234567").success).toBe(true);
-    expect(parsed("абв").error?.issues[0]?.message).toBe("Telegram Chat ID складається з цифр");
+    expect(parsed("-1001234567").data?.telegramChatId).toBe("-1001234567");
+    expect(parsed("  imol|telegrambot|26|123456789|1001 ").data?.telegramChatId).toBe(
+      "imol|telegrambot|26|123456789|1001",
+    );
+    expect(parsed("x".repeat(100)).success).toBe(true);
+    expect(parsed("x".repeat(101)).error?.issues[0]?.message).toBe("Занадто довге значення");
+  });
+
+  it("reads a chat of spaces alone as no chat", () => {
+    expect(contactCreateSchema.parse(form({ telegramChatId: "   " })).telegramChatId).toBeNull();
+    const telegram = contactCreateSchema.safeParse(form({ channel: "telegram", telegramChatId: "   " }));
+    expect(telegram.error?.issues[0]).toMatchObject({ path: ["telegramChatId"] });
   });
 });

@@ -48,7 +48,8 @@ async function fillNewObject(page: Page, name: string, imei: string, iccid: stri
   await typeDate(page, "Дата встановлення", shownDate(WEEK_AGO));
   await pick(page, "Підрядник", CONTRACTOR);
   await form.getByLabel("Назва").fill(name);
-  await typeDate(page, "Статус діє з", shownDate(MONTH_AGO));
+  // The day of a status reads as the status: «Активний з» for a new object
+  await typeDate(page, "Активний з", shownDate(MONTH_AGO));
   await form.getByLabel("ICCID").fill(iccid);
   await typeDate(page, "Дата підключення", shownDate(MONTH_AGO));
 }
@@ -68,7 +69,7 @@ async function openObject(page: Page, name: string): Promise<void> {
 async function changeStatus(page: Page, status: string, date: string, reason?: string): Promise<void> {
   await page.getByRole("button", { name: "Змінити статус" }).click();
   await pick(page, "Статус", status);
-  await typeDate(page, "Діє з", shownDate(date));
+  await typeDate(page, `${status} з`, shownDate(date));
   if (reason) await pick(page, "Причина відключення", reason);
   await save(page);
   await expect(page.getByRole("main").getByText(status, { exact: true }).first()).toBeVisible();

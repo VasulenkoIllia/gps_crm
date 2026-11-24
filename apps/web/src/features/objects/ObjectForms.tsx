@@ -16,7 +16,7 @@ import { isTariffDateRefused } from "../subscribers/subscriber-form";
 import { refreshClients } from "../subscribers/subscribers.api";
 import { TariffFields } from "../subscribers/TariffFields";
 import { useReferenceOptions } from "../references/references.api";
-import { useAddonOptions, usePayerOptions } from "./object-form";
+import { statusFromLabel, useAddonOptions, usePayerOptions } from "./object-form";
 import { objectAction, updateObject } from "./objects.api";
 
 const NOTE_ROWS = 3;
@@ -94,7 +94,7 @@ export function ObjectStatusModal({ card, open, onClose }: ObjectFormProps) {
       <Form.Item label="Статус" name="status" required rules={[{ required: true, message: "Оберіть статус" }]}>
         <DictSelect options={options} />
       </Form.Item>
-      <PastDateField label="Діє з" name="validFrom" />
+      <PastDateField label={statusFromLabel(status)} name="validFrom" />
       {earlyText && <Alert type="warning" showIcon className="form-alert" title={earlyText} />}
       {status === "disconnected" && (
         <Form.Item

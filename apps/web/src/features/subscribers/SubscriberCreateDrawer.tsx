@@ -2,13 +2,11 @@ import { parseMoneyToKop, type CreatedSubscriber, type SubscriberType } from "@g
 import { Form, type FormInstance } from "antd";
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
-import { useCurrentUser } from "../../lib/session";
 import { FormDrawer } from "../../ui";
 import { useRecordSave } from "../references/reference-form";
 import { ContactChannelFields, ContactMainFields } from "./ContactFields";
 import { DuplicatesNotice } from "./DuplicatesNotice";
 import { PayerMethodFields } from "./PayerFields";
-import { useManagerOptions } from "./subscriber-form";
 import { SubscriberFields, type SubscriberValues } from "./SubscriberFields";
 import { createSubscriber, refreshClients } from "./subscribers.api";
 import { TariffFields } from "./TariffFields";
@@ -16,7 +14,7 @@ import { TariffFields } from "./TariffFields";
 const ANSWER_FIELDS = { discountKop: "discount" };
 const FIRST_CONTACT_NAME = ["contact", "fullName"];
 
-interface CreateValues extends SubscriberValues {
+interface CreateValues extends Omit<SubscriberValues, "managerId"> {
   programId: string;
   tariffId: string;
   tariffValidFrom: string;
@@ -49,8 +47,6 @@ function useFirstContactName(form: FormInstance<CreateValues>, type: SubscriberT
 export function SubscriberCreateDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [form] = Form.useForm<CreateValues>();
   const navigate = useNavigate();
-  const me = useCurrentUser().data;
-  const managers = useManagerOptions(open);
   const type = Form.useWatch("type", form) as SubscriberType | undefined;
   useFirstContactName(form, type);
   const save = useRecordSave((input: object) => createSubscriber(input), {
@@ -74,7 +70,7 @@ export function SubscriberCreateDrawer({ open, onClose }: { open: boolean; onClo
     >
       <p className="form-note">ID система присвоїть сама, із серії за типом клієнта.</p>
       <DuplicatesNotice />
-      <SubscriberFields managers={managers} initial={{ managerId: me?.id }} />
+      <SubscriberFields />
       <h3 className="form-section-title">Тариф</h3>
       <TariffFields open={open} dateName="tariffValidFrom" isFirst />
       <h3 className="form-section-title">Контактна особа</h3>

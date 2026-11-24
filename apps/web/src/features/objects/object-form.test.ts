@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { refuseRepeatedAddon, toObjectInput } from "./object-form";
+import { refuseRepeatedAddon, statusFromLabel, toObjectInput } from "./object-form";
 
 const TARIFF = { programId: "p", tariffId: "t", ownTariffFrom: "2026-12-01" };
 
@@ -39,5 +39,14 @@ describe("a service twice in the list of a new object", () => {
     await expect(refuseRepeatedAddon(null, [{ addonId: "a" }, { addonId: "a" }])).rejects.toThrow(
       "Ця послуга вже є в списку",
     );
+  });
+});
+
+describe("the day a status starts", () => {
+  it("reads as the status chosen, and as a plain date before one is", () => {
+    expect(statusFromLabel("active")).toBe("Активний з");
+    expect(statusFromLabel("suspended")).toBe("Призупинений з");
+    expect(statusFromLabel("disconnected")).toBe("Відключений з");
+    expect(statusFromLabel(undefined)).toBe("Діє з");
   });
 });

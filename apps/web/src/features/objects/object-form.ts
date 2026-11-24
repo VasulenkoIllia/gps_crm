@@ -1,3 +1,4 @@
+import { OBJECT_STATUS_META, type ObjectStatus } from "@gps_crm/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useReferenceOptions } from "../references/references.api";
@@ -60,4 +61,9 @@ export function refuseRepeatedAddon(_: unknown, rows: ({ addonId?: string } | un
   const chosen = (rows ?? []).flatMap((row) => (row?.addonId ? [row.addonId] : []));
   if (new Set(chosen).size === chosen.length) return Promise.resolve();
   return Promise.reject(new Error("Ця послуга вже є в списку"));
+}
+
+// The day a status starts reads as the status itself, «Активний з»: a manager took «Статус діє з» for something else
+export function statusFromLabel(status: ObjectStatus | undefined): string {
+  return status ? `${OBJECT_STATUS_META[status].label} з` : "Діє з";
 }

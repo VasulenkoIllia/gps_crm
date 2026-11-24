@@ -29,7 +29,8 @@ export interface SubscriberValues {
 }
 
 interface SubscriberFieldsProps {
-  managers: { options: { value: string; label: string; isActive: boolean }[]; isLoading: boolean; hasError: boolean };
+  // Left out on a new client: the one who creates it is its manager, the server sets that (subscribers.md П14)
+  managers?: { options: { value: string; label: string; isActive: boolean }[]; isLoading: boolean; hasError: boolean };
   initial?: Partial<Omit<SubscriberValues, "taxId" | "crmUrl" | "legacyCode" | "note">> & {
     taxId?: string | null;
     crmUrl?: string | null;
@@ -81,15 +82,17 @@ export function SubscriberFields({ managers, initial }: SubscriberFieldsProps) {
       >
         <Input autoComplete="off" placeholder="https://" />
       </Form.Item>
-      <Form.Item
-        label="Менеджер"
-        name="managerId"
-        required
-        initialValue={initial?.managerId}
-        rules={[{ required: true, message: "Оберіть менеджера" }]}
-      >
-        <DictSelect options={managers.options} isLoading={managers.isLoading} hasError={managers.hasError} />
-      </Form.Item>
+      {managers && (
+        <Form.Item
+          label="Менеджер"
+          name="managerId"
+          required
+          initialValue={initial?.managerId}
+          rules={[{ required: true, message: "Оберіть менеджера" }]}
+        >
+          <DictSelect options={managers.options} isLoading={managers.isLoading} hasError={managers.hasError} />
+        </Form.Item>
+      )}
       <Form.Item
         label="Відстрочка оплати, днів"
         name="graceDays"

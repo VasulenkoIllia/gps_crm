@@ -39,18 +39,14 @@ export const contactNameSchema = z
 export const positionSchema = z.string().trim().max(POSITION_MAX_LENGTH, LONG_VALUE);
 export const contactEmailSchema = z.preprocess(blankToNull, emailSchema.nullable());
 export const secondPhoneSchema = z.preprocess(blankToNull, phoneSchema.nullable());
-export const telegramChatIdSchema = z.preprocess(
+// A chat as the CRM gives it, a number or a Bitrix24 open line code such as `imol|telegrambot|...` with Latin
+// letters; spaces alone are no chat either
+const chatIdSchema = z.preprocess(
   blankToNull,
-  z
-    .string()
-    .trim()
-    .regex(/^-?\d{1,20}$/, "Telegram Chat ID складається з цифр")
-    .nullable(),
+  z.string().trim().max(CHAT_ID_MAX_LENGTH, LONG_VALUE).nullable().transform(emptyToNull),
 );
-export const viberChatIdSchema = z.preprocess(
-  blankToNull,
-  z.string().trim().max(CHAT_ID_MAX_LENGTH, LONG_VALUE).nullable(),
-);
+export const telegramChatIdSchema = chatIdSchema;
+export const viberChatIdSchema = chatIdSchema;
 const channelSchema = z.enum(CONTACT_CHANNEL_KEYS, { error: "Оберіть канал повідомлень" });
 
 interface ChannelFields {

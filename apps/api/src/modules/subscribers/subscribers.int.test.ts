@@ -159,6 +159,14 @@ describe("clients", () => {
       expect(response.json()).toMatchObject({ code: "tariff_unavailable" });
     });
 
+    it("gives a client with no manager to the one who creates it", async () => {
+      const me = (await client.call("GET", "/me")).json<{ id: string }>();
+
+      const { id } = await client.createClient();
+
+      expect((await client.card(id)).managerId).toBe(me.id);
+    });
+
     it("refuses a manager who cannot work", async () => {
       const response = await client.call("POST", "/subscribers", clientForm(client, { managerId: UNKNOWN_ID }));
 
@@ -357,6 +365,7 @@ describe("clients", () => {
       ["name", "desc", ["Епсилон", "Дельта", "Гамма", "Бета", "Альфа"]],
       ["code", "asc", ["Гамма", "Альфа", "Епсилон", "Дельта", "Бета"]],
       ["code", "desc", ["Бета", "Дельта", "Епсилон", "Альфа", "Гамма"]],
+      ["createdAt", "asc", ["Гамма", "Альфа", "Епсилон", "Дельта", "Бета"]],
       ["createdAt", "desc", ["Бета", "Дельта", "Епсилон", "Альфа", "Гамма"]],
       ["objects", "asc", ["Гамма", "Альфа", "Епсилон", "Дельта", "Бета"]],
     ])("walks every page by %s %s without losing a row", async (sort, order, expected) => {

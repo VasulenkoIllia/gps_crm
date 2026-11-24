@@ -116,6 +116,10 @@ test.describe.serial("the clients", () => {
     await searchList(page, String(companyCode));
     await expect(page.getByRole("row", { name: new RegExp(COMPANY) })).toBeVisible();
     await expect(page.getByRole("row", { name: new RegExp(PERSON) })).toHaveCount(0);
+    // The day a client came in, right after its name
+    await expect(page.getByRole("columnheader").nth(1)).toContainText("Створено");
+    const companyRow = page.getByRole("row", { name: new RegExp(COMPANY) });
+    await expect(companyRow.getByRole("cell").nth(1)).toContainText(shownDate(todayKyiv()));
 
     await searchList(page, OLD_CODE);
     await expect(page.getByRole("row", { name: new RegExp(COMPANY) })).toBeVisible();
@@ -135,6 +139,16 @@ test.describe.serial("the clients", () => {
       .getByRole("dialog", { name: "Закрити без збереження?" })
       .getByRole("button", { name: "Закрити", exact: true })
       .click();
+  });
+
+  test("the change of a client keeps the manager, so a client can be handed over", async ({ page }) => {
+    await openCard(page, COMPANY);
+    await page.getByRole("button", { name: "Змінити", exact: true }).click();
+    const form = page.getByRole("dialog");
+    await expect(form.getByLabel("Назва або ПІБ")).toHaveValue(COMPANY);
+    await expect(form.getByLabel("Менеджер")).toBeVisible();
+    await form.getByRole("button", { name: "Скасувати" }).click();
+    await expect(form).toBeHidden();
   });
 
   test("an ID changed by hand stands in the journal, and the old one is free again", async ({ page }) => {

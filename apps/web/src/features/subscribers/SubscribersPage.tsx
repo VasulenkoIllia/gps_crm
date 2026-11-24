@@ -15,6 +15,7 @@ import { useCan } from "../../lib/session";
 import { chosenCount, useUrlFilters, useUrlSort } from "../../lib/url-filters";
 import {
   ARCHIVE_FILTER,
+  DateTimeText,
   EntityLink,
   FilterBar,
   FilterSelect,
@@ -57,6 +58,12 @@ const COLUMNS: DataTableColumn<SubscriberListItem>[] = [
         )}
       </>
     ),
+  },
+  {
+    title: "Створено",
+    key: "createdAt",
+    sorter: true,
+    render: (_, row) => <DateTimeText value={row.createdAt} isStacked />,
   },
   {
     title: "ID",

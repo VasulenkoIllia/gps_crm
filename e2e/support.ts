@@ -208,6 +208,8 @@ export interface NewClient {
 const PERSON = "Фізична особа (B2C)";
 const PAYER_PHONE = "+380671112233";
 const DEFAULT_PHONE = "+380501112233";
+// What the CRM gives for a Telegram chat: a Bitrix24 open line code, Latin letters included
+const TELEGRAM_CHAT = "imol|telegrambot|26|123456789|1001";
 
 // From the list to the card of a new client, and back with the ID it was given
 export async function createClient(page: Page, client: NewClient): Promise<number> {
@@ -216,6 +218,8 @@ export async function createClient(page: Page, client: NewClient): Promise<numbe
   await page.getByRole("button", { name: "Новий клієнт" }).click();
   const form = page.getByRole("dialog");
   await pick(page, "Тип клієнта", type);
+  // The one who creates a client is its manager: the form does not ask. Checked once the form is there to look at
+  await expect(form.getByLabel("Менеджер")).toHaveCount(0);
   await form.getByLabel("Назва або ПІБ").fill(client.name);
   if (client.taxId) await form.getByLabel("ЄДРПОУ / ІПН").fill(client.taxId);
   await form.getByLabel("Посилання на CRM").fill("https://crm.example.test/clients/1");
@@ -227,7 +231,7 @@ export async function createClient(page: Page, client: NewClient): Promise<numbe
   else await form.getByLabel("ПІБ", { exact: true }).fill("Контактна Особа");
   await form.getByLabel("Телефон").fill(client.phone ?? DEFAULT_PHONE);
   await form.getByRole("radio", { name: "Telegram" }).check();
-  await form.getByLabel("Telegram Chat ID").fill("123456789");
+  await form.getByLabel("Telegram Chat ID").fill(TELEGRAM_CHAT);
   if (type === PERSON) {
     await pick(page, "Спосіб оплати", "IBAN-реквізити");
     await form.getByLabel("Куди надсилати реквізити: телефон або пошта").fill(PAYER_PHONE);
