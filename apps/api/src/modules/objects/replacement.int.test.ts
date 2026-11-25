@@ -117,6 +117,68 @@ describe("equipment on an object, the archive and the delete", () => {
       ]);
     });
 
+    it("renames an object named by its IMEI after the new tracker, and leaves a name of its own (О2)", async () => {
+      const oldImei = nextImei();
+      const byImei = await client.createObject({ name: null, device: { imei: oldImei } });
+      const named = await client.createObject({ name: "Вантажівка" });
+      const { version } = await client.objectCard(byImei);
+      const imei = nextImei();
+      const replace = (id: string, newImei: string) =>
+        client.call("POST", `/objects/${id}/replace-device`, {
+          device: { imei: newImei },
+          installedOn: TODAY,
+          moveSim: true,
+        });
+
+      await replace(byImei, imei);
+      await replace(named, nextImei());
+
+      expect(await client.objectCard(byImei)).toMatchObject({ name: imei, version: version + 1 });
+      expect((await client.objectCard(named)).name).toBe("Вантажівка");
+      expect(await client.journal("device.replaced")).toContainEqual(
+        expect.objectContaining({
+          entityId: byImei,
+          changes: [
+            { field: "imei", before: oldImei, after: imei },
+            { field: "name", before: oldImei, after: imei },
+          ],
+        }),
+      );
+      // A form of «Змінити» opened before the replacement would write the old IMEI back
+      const stale = await client.call("PATCH", `/objects/${byImei}`, { name: oldImei, note: null, version });
+      expect(stale.json()).toMatchObject({ code: "version_conflict" });
+    });
+
+    it("renames an object named by its IMEI after a corrected IMEI, and leaves a name of its own (О2)", async () => {
+      const byImei = await client.createObject({ name: null });
+      const named = await client.createObject({ name: "Вантажівка" });
+      const correct = async (id: string): Promise<string> => {
+        const deviceId = (await client.objectCard(id)).device?.id ?? "";
+        const { modelId, ownership, status, note, version } = await deviceCard(deviceId);
+        const imei = nextImei();
+        const response = await client.call("PATCH", `/devices/${deviceId}`, {
+          imei,
+          modelId,
+          ownership,
+          status,
+          note,
+          version,
+        });
+        expect(response.statusCode).toBe(204);
+        return imei;
+      };
+      const before = (await client.objectCard(byImei)).name;
+
+      const imei = await correct(byImei);
+      await correct(named);
+
+      expect((await client.objectCard(byImei)).name).toBe(imei);
+      expect((await client.objectCard(named)).name).toBe("Вантажівка");
+      expect(await client.journal("object.updated")).toMatchObject([
+        { entityType: "object", entityId: byImei, changes: [{ field: "name", before, after: imei }] },
+      ]);
+    });
+
     it("lets the old SIM go when a new one is chosen", async () => {
       const oldSim = await registerSim();
       const id = await client.createObject({ sim: { simId: oldSim } });
@@ -443,6 +505,39 @@ describe("equipment on an object, the archive and the delete", () => {
       expect(replaced.statusCode).toBe(204);
       expect(reconnected.statusCode).toBe(204);
       expect(await client.objectCard(id)).toMatchObject({ status: "active", device: { installedOn: TODAY } });
+    });
+
+    it("renames an object named by its IMEI after the tracker it had before the archive, and no other (О2)", async () => {
+      const id = await client.createObject({ name: null });
+      // Two trackers went on the same day: the name follows the later one
+      const second = nextImei();
+      const sameDay = await client.call("POST", `/objects/${id}/replace-device`, {
+        device: { imei: second },
+        installedOn: MONTH_AGO,
+        moveSim: true,
+      });
+      expect(sameDay.statusCode).toBe(204);
+      expect((await client.objectCard(id)).name).toBe(second);
+      await disconnect(id);
+      await client.call("POST", `/objects/${id}/archive`, {});
+      const named = await archived({ name: "Вантажівка" });
+      const putTrackerOn = async (objectId: string, imei: string) => {
+        await client.call("POST", `/objects/${objectId}/restore`, {});
+        const response = await client.call("POST", `/objects/${objectId}/replace-device`, {
+          device: { imei },
+          installedOn: TODAY,
+          moveSim: false,
+          sim: { iccid: nextIccid() },
+        });
+        expect(response.statusCode).toBe(204);
+      };
+      const imei = nextImei();
+
+      await putTrackerOn(id, imei);
+      await putTrackerOn(named, nextImei());
+
+      expect(await client.objectCard(id)).toMatchObject({ name: imei, device: { imei } });
+      expect((await client.objectCard(named)).name).toBe("Вантажівка");
     });
 
     it("refuses a reconnection on a payer the client no longer has, and says what to do", async () => {

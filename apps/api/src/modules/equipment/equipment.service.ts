@@ -27,6 +27,7 @@ import {
   requireActive,
   type FieldChanges,
 } from "../references/index.js";
+import type { DeviceObjects } from "./device-objects.js";
 import { findPlanOperator } from "./equipment.queries.js";
 import * as repo from "./equipment.repository.js";
 
@@ -216,7 +217,7 @@ async function modelChange(tx: DbOrTx, before: repo.DeviceRow, modelId: string |
 }
 
 export async function updateDevice(
-  deps: EquipmentDeps,
+  deps: EquipmentDeps & { objects: DeviceObjects },
   context: ActivityContext,
   id: string,
   input: DeviceUpdate,
@@ -235,9 +236,13 @@ export async function updateDevice(
       if (!hasChanges(changes) && !isNewState) return;
       const { imei, modelId, ownership, status, note } = input;
       await repo.updateDevice(tx, id, { imei, modelId, ownership, status, note }, actorIdOf(context));
+      const imeis = { from: before.imei, to: imei };
+      const renamed =
+        imeis.from === imeis.to ? [] : await deps.objects.followCorrectedImei(tx, id, imeis, actorIdOf(context));
       await recordActivities(tx, context, [
         ...(hasChanges(changes) ? [updatedEvent("device.updated", "device", id, input.imei, changes)] : []),
         ...(isNewState ? [stateEvent("device", id, input.imei, [before.status, input.status])] : []),
+        ...renamed,
       ]);
     })
     .catch(async (error: unknown) => {

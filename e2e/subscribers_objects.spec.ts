@@ -5,6 +5,7 @@ import {
   cardAction,
   createClient,
   expectNoSidewaysScroll,
+  formLabels,
   PHONE,
   pick,
   pressInForm,
@@ -22,11 +23,14 @@ const TARIFF = /^Тариф 1 2027,/;
 const OTHER_TARIFF = /^Тариф 1,/;
 const CLIENT = "Клієнт з об'єктами";
 const OBJECT = "Об'єкт 1";
-const SECOND_OBJECT = "Об'єкт 2";
+// О2 (D93): an object without a name goes by its IMEI
+const SECOND_IMEI = "356938035643833";
 const MODEL = "Модель 1";
 const CONTRACTOR = "Підрядник 1";
 const REASON = "Причина 1";
 const OPERATOR = "Оператор 1";
+// A required field reads «* Оператор» (О2), and «Тариф оператора» ends otherwise
+const OPERATOR_FIELD = /Оператор$/;
 const PLAN = "План 1";
 const ADDON = "Послуга 1";
 const IMEI = "356938035643809";
@@ -42,16 +46,35 @@ const MONTH_AGO = addDays(TODAY, -30);
 const WEEK_AGO = addDays(TODAY, -7);
 const shownDate = (date: string) => date.split("-").reverse().join(".");
 
-async function fillNewObject(page: Page, name: string, imei: string, iccid: string): Promise<void> {
+// О2 (D93): the order of the client's list; the date of the tracker, not on the list, next to the date of the connection
+const NEW_OBJECT_LABELS = [
+  "Назва",
+  "Модель",
+  "IMEI",
+  "ICCID",
+  "Номер",
+  "Оператор",
+  "Тариф оператора",
+  "Клієнт",
+  "Статус",
+  "Активний з",
+  "Платник",
+  "Дата підключення",
+  "Дата встановлення трекера",
+  "Підрядник",
+  "Примітка",
+];
+
+async function fillNewObject(page: Page, name: string | null, imei: string, iccid: string): Promise<void> {
   const form = page.getByRole("dialog");
+  if (name) await form.getByLabel("Назва").fill(name);
   await form.getByLabel("IMEI").fill(imei);
-  await typeDate(page, "Дата встановлення", shownDate(WEEK_AGO));
-  await pick(page, "Підрядник", CONTRACTOR);
-  await form.getByLabel("Назва").fill(name);
+  await form.getByLabel("ICCID").fill(iccid);
   // The day of a status reads as the status: «Активний з» for a new object
   await typeDate(page, "Активний з", shownDate(MONTH_AGO));
-  await form.getByLabel("ICCID").fill(iccid);
   await typeDate(page, "Дата підключення", shownDate(MONTH_AGO));
+  await typeDate(page, "Дата встановлення трекера", shownDate(WEEK_AGO));
+  await pick(page, "Підрядник", CONTRACTOR);
 }
 
 async function leaveForm(page: Page): Promise<void> {
@@ -108,11 +131,13 @@ test.describe.serial("the objects and the equipment", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Скасувати" }).first().click();
     await page.getByRole("button", { name: "Додати об'єкт" }).click();
     const form = page.getByRole("dialog");
+    // From the card of a client the client is settled
+    await expect(formLabels(form)).toHaveText(NEW_OBJECT_LABELS.filter((label) => label !== "Клієнт"));
     await fillNewObject(page, OBJECT, IMEI, ICCID);
     await expect(form.getByText("Цей запис уже є і вільний: його й буде встановлено")).toBeVisible();
     await expect(form.getByLabel("Модель")).toHaveCount(0);
     await form.getByLabel("Номер").fill(SIM_PHONE);
-    await pick(page, /^Оператор/, OPERATOR);
+    await pick(page, OPERATOR_FIELD, OPERATOR);
     await pick(page, "Тариф оператора", PLAN);
     await form.getByRole("button", { name: "Додати послугу" }).click();
     await pick(page, "Послуга", ADDON);
@@ -121,6 +146,8 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(form.getByRole("combobox", { name: "Послуга" })).toHaveCount(1);
     await pick(page, "Програма", OTHER_PROGRAM);
     await expect(form.getByRole("combobox", { name: "Послуга" })).toHaveCount(0);
+    // О2 put the services above the tariff: the form says where they went
+    await expect(page.getByText("Послуги прибрано: вони з іншої програми")).toBeVisible();
     await form.getByLabel("Свій тариф об'єкта").uncheck();
     await form.getByRole("button", { name: "Додати послугу" }).click();
     await pick(page, "Послуга", ADDON);
@@ -281,15 +308,23 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("main")).toContainText(SPARE_IMEI);
   });
 
-  test("a second object of the same day is typed without starting over", async ({ page }) => {
+  test("a second object of the same day is typed without starting over, and goes by its IMEI", async ({ page }) => {
     await page.goto("/objects");
     await page.getByRole("button", { name: "Новий об'єкт" }).click();
     const form = page.getByRole("dialog");
+    await expect(formLabels(form)).toHaveText(NEW_OBJECT_LABELS);
     await form.getByLabel("Клієнт").click();
     await form.getByLabel("Клієнт").fill(CLIENT);
     await page.getByRole("option", { name: new RegExp(CLIENT) }).click();
-    await fillNewObject(page, SECOND_OBJECT, "356938035643833", "8938003990000000037");
+    await fillNewObject(page, null, SECOND_IMEI, "8938003990000000037");
+    // О2: a new tracker wants its model, a new SIM its operator and plan
+    await pressInForm(page, "Створити й додати ще");
+    for (const text of ["Оберіть модель трекера", "Оберіть оператора", "Оберіть тариф оператора"]) {
+      await expect(form.getByText(text, { exact: true })).toBeVisible();
+    }
     await pick(page, "Модель", MODEL);
+    await pick(page, OPERATOR_FIELD, OPERATOR);
+    await pick(page, "Тариф оператора", PLAN);
     await pressInForm(page, "Створити й додати ще");
     await expect(page.getByText("Об'єкт створено")).toBeVisible();
     await expect(form.getByLabel("Назва")).toHaveValue("");
@@ -297,13 +332,13 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(form).toContainText(CLIENT);
     await expect(form).toContainText(CONTRACTOR);
     await form.getByRole("button", { name: "Скасувати" }).click();
-    await page.getByLabel("Пошук", { exact: true }).fill(SECOND_OBJECT);
-    await page.getByRole("row", { name: new RegExp(SECOND_OBJECT) }).click();
-    await expect(page.getByRole("heading", { name: SECOND_OBJECT, exact: true })).toBeVisible();
-    await cardAction(page, SECOND_OBJECT, "Видалити");
+    await page.getByLabel("Пошук", { exact: true }).fill(SECOND_IMEI);
+    await page.getByRole("row", { name: new RegExp(SECOND_IMEI) }).click();
+    await expect(page.getByRole("heading", { name: SECOND_IMEI, exact: true })).toBeVisible();
+    await cardAction(page, SECOND_IMEI, "Видалити");
     await page.getByRole("dialog").getByRole("button", { name: "Видалити" }).click();
     await expect(page.getByRole("heading", { name: "Об'єкти" })).toBeVisible();
-    await expect(page.getByRole("row", { name: new RegExp(SECOND_OBJECT) })).toHaveCount(0);
+    await expect(page.getByRole("row", { name: new RegExp(SECOND_IMEI) })).toHaveCount(0);
   });
 
   for (const [device, size] of [

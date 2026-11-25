@@ -29,12 +29,11 @@ const crmUrlSchema = z
 
 // A form holds "" for a field it left alone, and "" is no email, no phone and no chat id
 export const blankToNull = (value: unknown) => (value === "" ? null : value);
+// For a text a field may leave out: spaces alone say nothing either
+export const spacesToNull = (value: unknown) => (typeof value === "string" && !value.trim() ? null : value);
 
-// К10 (D93): a client and a contact may go without a link to the CRM, and spaces alone are no link either
-export const optionalCrmUrlSchema = z.preprocess(
-  (value) => (typeof value === "string" && !value.trim() ? null : value),
-  crmUrlSchema.nullable(),
-);
+// К10 (D93): a client and a contact may go without a link to the CRM
+export const optionalCrmUrlSchema = z.preprocess(spacesToNull, crmUrlSchema.nullable());
 
 export const contactNameSchema = z
   .string({ error: NAME_REQUIRED })

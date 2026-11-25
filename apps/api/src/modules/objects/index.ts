@@ -1,4 +1,5 @@
 export { CLIENT_OBJECTS, OBJECT_RESTORERS } from "./objects.archive.service.js";
+export { DEVICE_OBJECTS } from "./objects.equipment.service.js";
 export { countObjects, listObjects } from "./objects.queries.js";
 export { objectWhere } from "./objects.repository.js";
 export { registerObjectRoutes } from "./objects.routes.js";

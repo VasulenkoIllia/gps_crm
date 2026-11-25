@@ -170,7 +170,7 @@ export function createObject(
 ): Promise<CreatedObject> {
   const actorId = actorIdOf(context);
   return deps.db.$transaction(async (tx) => {
-    const { subscriberId, name, status, statusFrom, connectedOn, payerId, note } = input;
+    const { subscriberId, status, statusFrom, connectedOn, payerId, note } = input;
     const subscriber = await requireLiveSubscriber(tx, subscriberId, scope);
     const payer = await requireClientPayer(tx, subscriberId, payerId);
     const reasonId = input.disconnectReasonId ?? null;
@@ -178,6 +178,8 @@ export function createObject(
     const { tariff, versions, tariffFrom } = await firstTerms(tx, input, subscriber.tariffId, actorId);
     const device = await takeDevice(tx, context, scope, input.device);
     const sim = await takeSim(tx, context, input.sim);
+    // О2 (D93): without a name the object goes by the IMEI of its tracker, and keeps up with a new one (replaceDevice)
+    const name = input.name ?? device.imei;
     const id = await repo.insertObject(tx, {
       subscriberId,
       name,

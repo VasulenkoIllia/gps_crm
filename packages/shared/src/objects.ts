@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { blankToNull } from "./contacts.ts";
+import { blankToNull, spacesToNull } from "./contacts.ts";
 import { dateText } from "./dates.ts";
 import { deviceChoiceSchema, pastDateSchema, sensorChoiceSchema, simChoiceSchema } from "./equipment.ts";
 import { decodeListCursor, listCursorSchema } from "./list-cursor.ts";
@@ -57,6 +57,8 @@ export type OldDeviceState = keyof typeof OLD_DEVICE_STATES;
 const OLD_DEVICE_STATE_KEYS = Object.keys(OLD_DEVICE_STATES) as OldDeviceState[];
 
 export const objectNameSchema = z.string({ error: NAME_TEXT }).trim().min(1, NAME_TEXT).max(NAME_MAX_LENGTH, NAME_TEXT);
+// О2 (D93): a new object may come without a name, and the server names it by the IMEI of its tracker
+export const optionalObjectNameSchema = z.preprocess(spacesToNull, objectNameSchema.nullish());
 
 const optionalId = z.preprocess(blankToNull, z.uuid(INVALID_ID).nullable());
 const installedOnSchema = z.iso.date({ error: INSTALLED_TEXT }).pipe(pastDateSchema);
@@ -78,7 +80,7 @@ function hasRepeatedAddon(addons: { addonId: string }[]): boolean {
 export const objectCreateSchema = z
   .strictObject({
     subscriberId: z.uuid(CLIENT_TEXT),
-    name: objectNameSchema,
+    name: optionalObjectNameSchema,
     status: z.enum(OBJECT_STATUS_KEYS, { error: STATUS_TEXT }),
     statusFrom: pastDateSchema,
     disconnectReasonId: optionalId.optional(),

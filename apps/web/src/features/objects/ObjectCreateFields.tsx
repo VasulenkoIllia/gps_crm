@@ -1,13 +1,13 @@
 import { DeleteOutlined } from "@ant-design/icons";
 import {
   dateText,
-  objectNameSchema,
+  optionalObjectNameSchema,
   OBJECT_STATUS_META,
   todayKyiv,
   type ObjectStatus,
   type SubscriberCard,
 } from "@gps_crm/shared";
-import { Button, Checkbox, Form, Input } from "antd";
+import { App, Button, Checkbox, Form, Input } from "antd";
 import { useEffect, useRef } from "react";
 import { DictSelect, RemoteSelect, zodRule } from "../../ui";
 import { PastDateField, SensorChoiceField } from "../equipment/EquipmentFields";
@@ -24,6 +24,20 @@ const STATUS_OPTIONS = Object.entries(OBJECT_STATUS_META).map(([value, { label }
   isActive: true,
 }));
 
+// О2 (D93): a name comes with the integration with the CMS. Until then the server names an object by its IMEI.
+export function ObjectNameField() {
+  return (
+    <Form.Item
+      label="Назва"
+      name="name"
+      rules={[zodRule(optionalObjectNameSchema)]}
+      extra="Можна не вказувати: тоді назвою стане IMEI трекера"
+    >
+      <Input />
+    </Form.Item>
+  );
+}
+
 export function ObjectMainFields({ open, isClientFixed }: { open: boolean; isClientFixed: boolean }) {
   const form = Form.useFormInstance();
   const reasons = useReferenceOptions("disconnect-reasons", open);
@@ -39,9 +53,6 @@ export function ObjectMainFields({ open, isClientFixed }: { open: boolean; isCli
           />
         </Form.Item>
       )}
-      <Form.Item label="Назва" name="name" required rules={[zodRule(objectNameSchema)]}>
-        <Input />
-      </Form.Item>
       <Form.Item label="Статус" name="status" required initialValue="active">
         <DictSelect options={STATUS_OPTIONS} />
       </Form.Item>
@@ -83,17 +94,23 @@ export function ObjectTariffFields({ open, client }: { open: boolean; client: Su
   );
 }
 
-function AddonRows({ open, programId }: { open: boolean; programId: string | undefined }) {
+export function ObjectAddonFields({ open, programId }: { open: boolean; programId: string | undefined }) {
   const form = Form.useFormInstance();
+  const { message } = App.useApp();
   const addons = useAddonOptions(programId, open);
   // П24: a service belongs to a program, so another program leaves nothing here that could stay. No program yet is not
-  // another one: a person ticking a tariff of their own may stay in the same program.
+  // another one: a person ticking a tariff of their own may stay in the same program. О2 put the services above the
+  // tariff, out of sight when it changes: a word says where they went.
   const lastProgramId = useRef(programId);
   useEffect(() => {
     if (!programId || programId === lastProgramId.current) return;
-    if (lastProgramId.current) form.setFields([{ name: "addons", value: [], touched: false }]);
+    if (lastProgramId.current) {
+      const rows = (form.getFieldValue("addons") ?? []) as ({ addonId?: string } | undefined)[];
+      form.setFields([{ name: "addons", value: [], touched: false }]);
+      if (rows.some((row) => row?.addonId)) void message.info("Послуги прибрано: вони з іншої програми");
+    }
     lastProgramId.current = programId;
-  }, [form, programId]);
+  }, [form, message, programId]);
   return (
     <Form.List name="addons" rules={[{ validator: refuseRepeatedAddon }]}>
       {(rows, { add, remove }, { errors }) => (
@@ -155,10 +172,9 @@ function SensorRows() {
   );
 }
 
-export function ObjectExtraFields({ open, programId }: { open: boolean; programId: string | undefined }) {
+export function ObjectExtraFields() {
   return (
     <>
-      <AddonRows open={open} programId={programId} />
       <SensorRows />
       <Form.Item label="Примітка" name="note">
         <Input.TextArea rows={NOTE_ROWS} />

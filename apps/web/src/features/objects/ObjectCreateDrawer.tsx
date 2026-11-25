@@ -8,7 +8,13 @@ import { ContractorField, DeviceChoiceFields, PastDateField, SimChoiceFields } f
 import { useRecordSave } from "../references/reference-form";
 import { fetchSubscriber, refreshClients, subscriberKey } from "../subscribers/subscribers.api";
 import { toObjectInput, usePayerOptions, type ObjectCreateValues } from "./object-form";
-import { ObjectExtraFields, ObjectMainFields, ObjectTariffFields } from "./ObjectCreateFields";
+import {
+  ObjectAddonFields,
+  ObjectExtraFields,
+  ObjectMainFields,
+  ObjectNameField,
+  ObjectTariffFields,
+} from "./ObjectCreateFields";
 import { createObject } from "./objects.api";
 
 const ANSWER_FIELDS = {
@@ -29,7 +35,6 @@ const NEXT_OBJECT_CLEARS = [
   "addons",
   "sensors",
 ];
-const FIRST_FIELD = ["device", "imei"];
 
 // A client with one payer leaves nothing to choose. Not touched: opening the form and leaving it loses nothing.
 function useOnlyPayer(
@@ -82,7 +87,6 @@ export function ObjectCreateDrawer({ open, onClose, subscriberId }: ObjectCreate
     form,
     renamed: ANSWER_FIELDS,
     clearFields: NEXT_OBJECT_CLEARS,
-    firstField: FIRST_FIELD,
     isNew: true,
     addAnotherText: "Створити й додати ще",
     refresh: refreshClients,
@@ -99,19 +103,14 @@ export function ObjectCreateDrawer({ open, onClose, subscriberId }: ObjectCreate
       open={open}
       onSubmit={(values, isAddingAnother) => save.submit(toObjectInput(values, subscriberId), isAddingAnother)}
     >
-      <h3 className="form-section-title">Трекер</h3>
-      <DeviceChoiceFields open={open} />
-      <PastDateField label="Дата встановлення" name="installedOn" />
-      <ContractorField open={open} />
       <h3 className="form-section-title">Об'єкт</h3>
-      <ObjectMainFields open={open} isClientFixed={subscriberId !== undefined} />
+      <ObjectNameField />
+      <h3 className="form-section-title">Трекер</h3>
+      <DeviceChoiceFields open={open} isForNewObject />
       <h3 className="form-section-title">SIM-картка</h3>
-      <SimChoiceFields open={open} />
-      <h3 className="form-section-title">Тариф</h3>
-      <ObjectTariffFields open={open} client={client.data} />
-      <h3 className="form-section-title">Підключення</h3>
-      <PastDateField label="Дата підключення" name="connectedOn" />
-      <WorkBeforeTrackerNotice />
+      <SimChoiceFields open={open} isForNewObject />
+      <h3 className="form-section-title">Клієнт і статус</h3>
+      <ObjectMainFields open={open} isClientFixed={subscriberId !== undefined} />
       <Form.Item
         label="Платник"
         name="payerId"
@@ -120,8 +119,16 @@ export function ObjectCreateDrawer({ open, onClose, subscriberId }: ObjectCreate
       >
         <DictSelect options={payers.options} isLoading={payers.isLoading} hasError={payers.hasError} />
       </Form.Item>
+      <h3 className="form-section-title">Додаткові послуги</h3>
+      <ObjectAddonFields open={open} programId={hasOwnTariff ? ownProgramId : client.data?.programId} />
+      <h3 className="form-section-title">Тариф</h3>
+      <ObjectTariffFields open={open} client={client.data} />
       <h3 className="form-section-title">Додатково</h3>
-      <ObjectExtraFields open={open} programId={hasOwnTariff ? ownProgramId : client.data?.programId} />
+      <PastDateField label="Дата підключення" name="connectedOn" />
+      <PastDateField label="Дата встановлення трекера" name="installedOn" />
+      <WorkBeforeTrackerNotice />
+      <ContractorField open={open} />
+      <ObjectExtraFields />
     </FormDrawer>
   );
 }

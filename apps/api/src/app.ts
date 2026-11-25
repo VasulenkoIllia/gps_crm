@@ -19,7 +19,7 @@ import { registerActivityRoutes, type ArchiveRestorers } from "./modules/activit
 import { registerAuthRoutes } from "./modules/auth/index.js";
 import { EQUIPMENT_RESTORERS, registerEquipmentRoutes } from "./modules/equipment/index.js";
 import { registerExportRoutes } from "./modules/exports/index.js";
-import { CLIENT_OBJECTS, OBJECT_RESTORERS, registerObjectRoutes } from "./modules/objects/index.js";
+import { CLIENT_OBJECTS, DEVICE_OBJECTS, OBJECT_RESTORERS, registerObjectRoutes } from "./modules/objects/index.js";
 import { REFERENCE_RESTORERS, registerReferencesRoutes } from "./modules/references/index.js";
 import { registerSearchRoutes } from "./modules/search/index.js";
 import { registerSubscribersRoutes, subscriberRestorers } from "./modules/subscribers/index.js";
@@ -84,7 +84,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
   registerReferencesRoutes(app, deps);
   registerSubscribersRoutes(app, deps, CLIENT_OBJECTS);
-  registerEquipmentRoutes(app, deps);
+  registerEquipmentRoutes(app, deps, DEVICE_OBJECTS);
   registerObjectRoutes(app, deps);
   registerSearchRoutes(app, deps);
   registerExportRoutes(app, deps);

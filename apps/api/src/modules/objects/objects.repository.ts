@@ -230,13 +230,46 @@ export async function followTariff(
   });
 }
 
+// The tracker that stood on the object last: for an object back from the archive without one (D71)
+export async function lastDeviceImei(tx: DbOrTx, objectId: string): Promise<string | null> {
+  const row = await tx.deviceInstallation.findFirst({
+    where: { objectId },
+    orderBy: [{ validFrom: "desc" }, { id: "desc" }],
+    select: { device: { select: { imei: true } } },
+  });
+  return row?.device.imei ?? null;
+}
+
+// A new name is a change of the record: an open form of «Змінити» with the old one must not write it back (D59)
+function renamedTo(name: string) {
+  return { name, nameNorm: normalizeName(name), version: { increment: 1 } };
+}
+
 export async function setCurrentDevice(
   tx: DbOrTx,
   id: string,
-  currentDeviceId: string,
+  change: { currentDeviceId: string; name?: string },
   updatedBy: string | null,
 ): Promise<void> {
-  await tx.monitoredObject.update({ where: { id }, data: { currentDeviceId, updatedBy } });
+  const { currentDeviceId, name } = change;
+  const renamed = name === undefined ? {} : renamedTo(name);
+  await tx.monitoredObject.update({ where: { id }, data: { currentDeviceId, ...renamed, updatedBy } });
+}
+
+// П26: the object on a tracker, if it goes by the IMEI the tracker had
+export async function renameByTrackerImei(
+  tx: DbOrTx,
+  deviceId: string,
+  imeis: { from: string; to: string },
+  updatedBy: string | null,
+): Promise<{ id: string; subscriberId: string } | null> {
+  const object = await tx.monitoredObject.findFirst({
+    where: { currentDeviceId: deviceId, name: imeis.from },
+    select: { id: true, subscriberId: true },
+  });
+  if (!object) return null;
+  await tx.monitoredObject.update({ where: { id: object.id }, data: { ...renamedTo(imeis.to), updatedBy } });
+  return object;
 }
 
 export interface AddonPeriod {

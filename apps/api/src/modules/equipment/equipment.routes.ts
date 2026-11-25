@@ -23,6 +23,7 @@ import { API_PREFIX, type AppDeps } from "../../core/deps.js";
 import { changing, creating, idOf } from "../../core/http/route-helpers.js";
 import { parseInput } from "../../core/http/validate.js";
 import { notFound } from "../references/index.js";
+import type { DeviceObjects } from "./device-objects.js";
 import { archiveEquipment, deleteEquipment, restoreEquipment } from "./equipment.archive.service.js";
 import {
   checkIccid,
@@ -92,7 +93,7 @@ function registerArchiveRoutes(app: FastifyInstance, deps: AppDeps): void {
   }
 }
 
-function registerDeviceRoutes(app: FastifyInstance, deps: AppDeps): void {
+function registerDeviceRoutes(app: FastifyInstance, deps: AppDeps & { objects: DeviceObjects }): void {
   const read = { config: { access: can("equipment.read") } };
   const write = { config: { access: can("equipment.write") } };
 
@@ -195,8 +196,8 @@ function registerSensorRoutes(app: FastifyInstance, deps: AppDeps): void {
   );
 }
 
-export function registerEquipmentRoutes(app: FastifyInstance, deps: AppDeps): void {
-  registerDeviceRoutes(app, deps);
+export function registerEquipmentRoutes(app: FastifyInstance, deps: AppDeps, objects: DeviceObjects): void {
+  registerDeviceRoutes(app, { ...deps, objects });
   registerSimRoutes(app, deps);
   registerSensorRoutes(app, deps);
   registerArchiveRoutes(app, deps);

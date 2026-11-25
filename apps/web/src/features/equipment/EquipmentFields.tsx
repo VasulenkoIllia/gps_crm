@@ -65,25 +65,42 @@ export function ContractorField({ open }: { open: boolean }) {
 
 const DEVICE = "device";
 
+interface ChoiceFieldsProps {
+  open: boolean;
+  // О2 (D93): the form of a new object has the model above the IMEI, as the client's list, and wants the model of a new
+  // tracker and the operator and the plan of a new SIM. Only that form: the server and the other forms take them without.
+  isForNewObject?: boolean;
+}
+
 // The tracker of an object: a free one, or a new one with its model
-export function DeviceChoiceFields({ open }: { open: boolean }) {
+export function DeviceChoiceFields({ open, isForNewObject = false }: ChoiceFieldsProps) {
   const form = Form.useFormInstance();
   const models = useReferenceOptions("tracker-models", open);
   const imei = Form.useWatch([DEVICE, "imei"], form) as string | undefined;
   const found = useNumberCheck("imei", imei, checkImei);
+  const model = !isFreeRecord(found) && (
+    <Form.Item
+      label="Модель"
+      name={[DEVICE, "modelId"]}
+      rules={[{ required: isForNewObject, message: "Оберіть модель трекера" }]}
+    >
+      <DictSelect options={models.options} isLoading={models.isLoading} hasError={models.hasError} />
+    </Form.Item>
+  );
   return (
     <>
+      {isForNewObject && model}
       <NumberHint result={found} isForInstallation />
       <Form.Item label="IMEI" name={[DEVICE, "imei"]} required rules={[zodRule(imeiSchema)]}>
         <NumberField name="free-devices" isDigits search={searchFreeDevices} />
       </Form.Item>
-      {!isFreeRecord(found) && (
-        <Form.Item label="Модель" name={[DEVICE, "modelId"]}>
-          <DictSelect options={models.options} isLoading={models.isLoading} hasError={models.hasError} />
-        </Form.Item>
-      )}
+      {!isForNewObject && model}
     </>
   );
+}
+
+function planEmptyText(operatorId: string | undefined): string {
+  return operatorId ? "У цього оператора ще немає тарифів" : "Спершу оберіть оператора";
 }
 
 // Operator first: the list of plans depends on it (equipment.md П10)
@@ -103,9 +120,10 @@ interface SimDetailFieldsProps {
   open: boolean;
   prefix?: string[];
   initial?: { msisdn: string | null; operatorId: string | null; planId: string | null };
+  isRequired?: boolean;
 }
 
-export function SimDetailFields({ open, prefix = [], initial }: SimDetailFieldsProps) {
+export function SimDetailFields({ open, prefix = [], initial, isRequired = false }: SimDetailFieldsProps) {
   const form = Form.useFormInstance();
   const operators = useReferenceOptions("sim-operators", open);
   const operatorId = Form.useWatch([...prefix, "operatorId"], form) as string | undefined;
@@ -120,7 +138,12 @@ export function SimDetailFields({ open, prefix = [], initial }: SimDetailFieldsP
       >
         <Input inputMode="tel" />
       </Form.Item>
-      <Form.Item label="Оператор" name={[...prefix, "operatorId"]} initialValue={initial?.operatorId ?? undefined}>
+      <Form.Item
+        label="Оператор"
+        name={[...prefix, "operatorId"]}
+        initialValue={initial?.operatorId ?? undefined}
+        rules={[{ required: isRequired, message: "Оберіть оператора" }]}
+      >
         <DictSelect
           options={operators.options}
           isLoading={operators.isLoading}
@@ -128,8 +151,19 @@ export function SimDetailFields({ open, prefix = [], initial }: SimDetailFieldsP
           onChange={() => form.setFieldValue([...prefix, "planId"], undefined)}
         />
       </Form.Item>
-      <Form.Item label="Тариф оператора" name={[...prefix, "planId"]} initialValue={initial?.planId ?? undefined}>
-        <DictSelect options={plans.options} isLoading={plans.isLoading} hasError={plans.hasError} />
+      <Form.Item
+        label="Тариф оператора"
+        name={[...prefix, "planId"]}
+        initialValue={initial?.planId ?? undefined}
+        rules={[{ required: isRequired, message: "Оберіть тариф оператора" }]}
+      >
+        <DictSelect
+          options={plans.options}
+          isLoading={plans.isLoading}
+          hasError={plans.hasError}
+          // A list that did not load is not an empty one
+          emptyText={plans.hasError ? undefined : planEmptyText(operatorId)}
+        />
       </Form.Item>
     </>
   );
@@ -138,7 +172,7 @@ export function SimDetailFields({ open, prefix = [], initial }: SimDetailFieldsP
 const SIM = "sim";
 
 // The SIM of an object: a free one, or a new one with its number, operator and plan
-export function SimChoiceFields({ open }: { open: boolean }) {
+export function SimChoiceFields({ open, isForNewObject = false }: ChoiceFieldsProps) {
   const form = Form.useFormInstance();
   const iccid = Form.useWatch([SIM, "iccid"], form) as string | undefined;
   const found = useNumberCheck("iccid", iccid, checkIccid);
@@ -148,7 +182,7 @@ export function SimChoiceFields({ open }: { open: boolean }) {
       <Form.Item label="ICCID" name={[SIM, "iccid"]} required rules={[zodRule(iccidSchema)]}>
         <NumberField name="free-sims" isDigits search={searchFreeSims} />
       </Form.Item>
-      {!isFreeRecord(found) && <SimDetailFields open={open} prefix={[SIM]} />}
+      {!isFreeRecord(found) && <SimDetailFields open={open} prefix={[SIM]} isRequired={isForNewObject} />}
     </>
   );
 }

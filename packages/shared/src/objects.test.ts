@@ -31,6 +31,18 @@ describe("objectCreateSchema", () => {
     expect(objectCreateSchema.safeParse(form).success).toBe(true);
   });
 
+  it("takes an object without a name, and spaces as no name (О2)", () => {
+    for (const name of [undefined, null, "", "   "]) {
+      expect(objectCreateSchema.parse({ ...form, name }).name ?? null).toBeNull();
+    }
+    const withoutName: Partial<typeof form> = { ...form };
+    delete withoutName.name;
+    expect(objectCreateSchema.parse(withoutName).name).toBeUndefined();
+    expect(objectCreateSchema.parse({ ...form, name: " Вантажівка " }).name).toBe("Вантажівка");
+    expect(objectCreateSchema.safeParse({ ...form, name: 123 }).success).toBe(false);
+    expect(objectCreateSchema.safeParse({ ...form, name: "я".repeat(301) }).success).toBe(false);
+  });
+
   it("wants the date a tracker went on", () => {
     const { success, error } = objectCreateSchema.safeParse({ ...form, installedOn: "" });
     expect(success).toBe(false);
