@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { crmUrlSchema, firstContactSchema } from "./contacts.ts";
+import { firstContactSchema, optionalCrmUrlSchema } from "./contacts.ts";
 import { businessDateSchema, firstOfNextMonth, todayKyiv } from "./dates.ts";
 import { ID_SERIES_MAX, SUBSCRIBER_TYPE_KEYS, type SubscriberType } from "./id-series.ts";
 import { listCursorSchema, decodeListCursor } from "./list-cursor.ts";
@@ -116,7 +116,6 @@ const optionalTaxIdSchema = z.preprocess((value) => (value === "" ? null : value
 const subscriberFields = {
   type: z.enum(SUBSCRIBER_TYPE_KEYS, { error: "Оберіть тип клієнта" }),
   name: subscriberNameSchema,
-  crmUrl: crmUrlSchema,
 };
 
 const refineTaxId = (subscriber: { type: SubscriberType; taxId?: string | null }, context: z.RefinementCtx) => {
@@ -129,6 +128,7 @@ export const subscriberCreateSchema = z
   .strictObject({
     ...subscriberFields,
     taxId: optionalTaxIdSchema.optional(),
+    crmUrl: optionalCrmUrlSchema.optional(),
     // Whoever creates the client, when left out (П14)
     managerId: z.uuid(MANAGER_REQUIRED).optional(),
     graceDays: graceDaysSchema,
@@ -156,6 +156,7 @@ export const subscriberUpdateSchema = z
   .strictObject({
     ...subscriberFields,
     taxId: optionalTaxIdSchema,
+    crmUrl: optionalCrmUrlSchema,
     managerId: z.uuid(MANAGER_REQUIRED),
     graceDays: graceDaysSchema,
     discountKop: discountKopSchema,

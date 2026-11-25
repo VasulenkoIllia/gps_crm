@@ -4,12 +4,11 @@ import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { FormDrawer } from "../../ui";
 import { useRecordSave } from "../references/reference-form";
-import { ContactChannelFields, ContactMainFields } from "./ContactFields";
+import { ContactFields } from "./ContactFields";
 import { DuplicatesNotice } from "./DuplicatesNotice";
 import { PayerMethodFields } from "./PayerFields";
 import { SubscriberFields, type SubscriberValues } from "./SubscriberFields";
 import { createSubscriber, refreshClients } from "./subscribers.api";
-import { TariffFields } from "./TariffFields";
 
 const ANSWER_FIELDS = { discountKop: "discount" };
 const FIRST_CONTACT_NAME = ["contact", "fullName"];
@@ -70,12 +69,13 @@ export function SubscriberCreateDrawer({ open, onClose }: { open: boolean; onClo
     >
       <p className="form-note">ID система присвоїть сама, із серії за типом клієнта.</p>
       <DuplicatesNotice />
-      <SubscriberFields />
-      <h3 className="form-section-title">Тариф</h3>
-      <TariffFields open={open} dateName="tariffValidFrom" isFirst />
-      <h3 className="form-section-title">Контактна особа</h3>
-      <ContactMainFields prefix={["contact"]} />
-      <ContactChannelFields prefix={["contact"]} />
+      <SubscriberFields tariff={{ open, dateName: "tariffValidFrom" }} />
+      <h3 className="form-section-title">Основна контактна особа</h3>
+      <p className="form-note">
+        Система сама позначить її основною й активною, вона отримуватиме повідомлення про оплату й технічні. Без
+        власного посилання на CRM особа отримає посилання клієнта.
+      </p>
+      <ContactFields prefix={["contact"]} />
       <h3 className="form-section-title">Перший платник</h3>
       <p className="form-note">
         {type === "B2C" ? "ПІБ платника" : "Назва платника, повна назва юрособи для рахунку"} і податковий номер

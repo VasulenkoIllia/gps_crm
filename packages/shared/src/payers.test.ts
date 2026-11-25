@@ -7,7 +7,12 @@ describe("the form of a payer", () => {
       paymentProblems({ paymentMethod }).map((problem) => problem.field);
     expect(fieldsOf("invoice")).toEqual(["legalName", "taxId"]);
     expect(fieldsOf("vchasno")).toEqual(["legalName", "taxId", "vchasnoEmail"]);
-    expect(fieldsOf("iban")).toEqual(["detailsContact"]);
+    // К10 (D93): the details go to the contacts of payment notices
+    expect(fieldsOf("iban")).toEqual([]);
+  });
+
+  it("takes IBAN with no contact for the details", () => {
+    expect(payerCreateSchema.safeParse({ name: "Платник", paymentMethod: "iban" }).success).toBe(true);
   });
 
   it("keeps a phone for the details in the form a search compares with", () => {

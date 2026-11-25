@@ -48,9 +48,9 @@ function leadsTo(url: string, crmUrl: string): boolean {
   return target?.origin === crm.origin && target.pathname.startsWith(crm.pathname);
 }
 
-// П13
-function assertCrmAddress(config: AppConfig, url: string): void {
-  if (!config.crmUrl || leadsTo(url, config.crmUrl)) return;
+// П13: a link is not required (К10 of D93), but one that is there leads to the CRM
+function assertCrmAddress(config: AppConfig, url: string | null | undefined): void {
+  if (!url || !config.crmUrl || leadsTo(url, config.crmUrl)) return;
   const message = `Посилання має вести на ${config.crmUrl}`;
   throw new AppError(422, "crm_url_foreign", message, { crmUrl: message });
 }
@@ -166,7 +166,8 @@ async function createFirstContact(tx: DbOrTx, id: string, input: SubscriberCreat
     id,
     {
       ...input.contact,
-      crmUrl: input.crmUrl,
+      // The person's own page in the CRM, or the client's one, as the first person had it before К10 of D93
+      crmUrl: input.contact.crmUrl ?? input.crmUrl ?? null,
       isPrimary: true,
       billingNotify: true,
       techNotify: true,
@@ -189,7 +190,7 @@ function newSubscriberOf(input: SubscriberCreate, managerId: string, createdBy: 
     type,
     name,
     taxId: input.taxId ?? null,
-    crmUrl,
+    crmUrl: crmUrl ?? null,
     managerId,
     graceDays,
     discountKop,

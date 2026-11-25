@@ -1,15 +1,15 @@
-import { crmUrlSchema, noteTextSchema, secondPhoneSchema, type Contact } from "@gps_crm/shared";
+import { noteTextSchema, type Contact } from "@gps_crm/shared";
 import { Checkbox, Form, Input } from "antd";
 import { FormDrawer, zodRule } from "../../ui";
 import { useReferenceSave } from "../references/reference-form";
-import { ContactChannelFields, ContactMainFields } from "./ContactFields";
+import { ContactFields } from "./ContactFields";
 import { createContact, refreshClients, updateContact } from "./subscribers.api";
 
 interface ContactValues {
   fullName: string;
   phone: string;
   channel: string;
-  crmUrl: string;
+  crmUrl?: string;
   isPrimary: boolean;
   billingNotify: boolean;
   techNotify: boolean;
@@ -31,6 +31,7 @@ function wholeRecord(values: ContactValues) {
     email: values.email || null,
     telegramChatId: values.telegramChatId || null,
     viberChatId: values.viberChatId || null,
+    crmUrl: values.crmUrl || null,
     note: values.note || null,
   };
 }
@@ -57,25 +58,8 @@ export function ContactForm({ subscriberId, clientCrmUrl, row, open, onClose }: 
       open={open}
       onSubmit={(values) => save.submit(row ? { ...wholeRecord(values), version: row.version } : wholeRecord(values))}
     >
-      <ContactMainFields initial={row ?? undefined} />
-      <Form.Item
-        label="Додатковий телефон"
-        name="phone2"
-        initialValue={row?.phone2 ?? undefined}
-        rules={[zodRule(secondPhoneSchema.optional())]}
-      >
-        <Input inputMode="tel" autoComplete="off" />
-      </Form.Item>
-      <ContactChannelFields initial={row ?? undefined} />
-      <Form.Item
-        label="Посилання на CRM"
-        name="crmUrl"
-        required
-        initialValue={row?.crmUrl ?? clientCrmUrl ?? undefined}
-        rules={[zodRule(crmUrlSchema)]}
-      >
-        <Input autoComplete="off" placeholder="https://" />
-      </Form.Item>
+      {/* The client's link is a start for a new contact only: one may go without a link now (К10 of D93) */}
+      <ContactFields initial={{ ...row, crmUrl: row ? row.crmUrl : clientCrmUrl }} hasSecondPhone />
       <Form.Item name="isPrimary" valuePropName="checked" initialValue={row?.isPrimary ?? false}>
         <Checkbox>Основна особа</Checkbox>
       </Form.Item>

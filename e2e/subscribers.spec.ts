@@ -5,6 +5,7 @@ import {
   cardAction,
   createClient,
   expectNoSidewaysScroll,
+  formLabels,
   PHONE,
   pick,
   pressInForm,
@@ -151,7 +152,18 @@ test.describe.serial("the clients", () => {
     await page.getByRole("button", { name: "Змінити", exact: true }).click();
     const form = page.getByRole("dialog");
     await expect(form.getByLabel("Назва або ПІБ")).toHaveValue(COMPANY);
-    await expect(form.getByLabel("Менеджер")).toBeVisible();
+    // К10 (D93): the order of a new client, the manager on top
+    await expect(formLabels(form)).toHaveText([
+      "Менеджер",
+      "Назва або ПІБ",
+      "ЄДРПОУ / ІПН",
+      "Тип клієнта",
+      "Знижка",
+      "Відстрочка оплати, днів",
+      "Посилання на CRM",
+      "Старий номер",
+      "Примітка",
+    ]);
     await form.getByRole("button", { name: "Скасувати" }).click();
     await expect(form).toBeHidden();
   });
@@ -212,6 +224,19 @@ test.describe.serial("the clients", () => {
 
     await page.getByRole("button", { name: "Додати контакт" }).click();
     const form = page.getByRole("dialog");
+    // К10 (D93): the order of the first person of a new client, with the fields only this form has
+    await expect(formLabels(form)).toHaveText([
+      "ПІБ",
+      "Телефон",
+      "Додатковий телефон",
+      "Email",
+      "Посада",
+      "Посилання на CRM",
+      "Канал повідомлень",
+      "Telegram Chat ID",
+      "Viber Chat ID",
+      "Примітка",
+    ]);
     await form.getByLabel("ПІБ").fill("Другий Контакт");
     await form.getByLabel("Телефон", { exact: true }).fill("+380504445566");
     await form.getByRole("radio", { name: "Email" }).check();
@@ -258,7 +283,7 @@ test.describe.serial("the clients", () => {
     expect(sent).toBe(0);
 
     await pick(page, "Спосіб оплати", "IBAN-реквізити");
-    await form.getByLabel("Куди надсилати реквізити: телефон або пошта").fill("pay@example.test");
+    await expect(form.getByLabel("Куди надсилати реквізити: телефон або пошта")).toHaveCount(0);
     await save(page);
     await expect(page.getByRole("heading", { name: "Платник 3", exact: true })).toBeVisible();
 

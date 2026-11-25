@@ -105,9 +105,8 @@ describe("the form of a client", () => {
       taxId: "Вкажіть ЄДРПОУ або ІПН",
       "payer.vchasnoEmail": "Вкажіть пошту для відправки у «Вчасно»",
     });
-    expect(problemsOf({ payer: { paymentMethod: "iban" } })).toMatchObject({
-      "payer.detailsContact": "Вкажіть телефон або пошту, куди надсилати реквізити",
-    });
+    // К10 (D93): IBAN asks for nothing more
+    expect(problemsOf({ payer: { paymentMethod: "iban" } })).toEqual({});
   });
 
   it("asks for the identifier of the channel", () => {
@@ -123,11 +122,29 @@ describe("the form of a client", () => {
     );
   });
 
+  // К10 (D93): a client and its first person may go without a link
+  it("takes a client with no link to the CRM, and spaces for none", () => {
+    expect(problemsOf({ crmUrl: undefined })).toEqual({});
+    expect(subscriberCreateSchema.parse(form({ crmUrl: "  " })).crmUrl).toBeNull();
+    const contact = { fullName: "Контакт", phone: "0671234567", channel: "email", email: "a@example.test" };
+    expect(problemsOf({ contact: { ...contact, crmUrl: "crm.example.test/2" } })["contact.crmUrl"]).toBe(
+      "Вставте повне посилання з CRM, наприклад https://…",
+    );
+    expect(subscriberCreateSchema.parse(form({ contact: { ...contact, crmUrl: "" } })).contact.crmUrl).toBeNull();
+  });
+
   // К7 (D93): a new client may be put on its tariff from any day ahead; a change keeps the rule (tariff-periods)
   it("takes any day ahead for the first tariff, within the years a date may have", () => {
     expect(problemsOf({ tariffValidFrom: addDays(firstOfNextMonth(today), 14) })).toEqual({});
     expect(problemsOf({ tariffValidFrom: "2099-12-31" })).toEqual({});
     expect(problemsOf({ tariffValidFrom: "2100-01-01" }).tariffValidFrom).toBe("Вкажіть дату");
+  });
+
+  it("takes no link on a change, but only when it is said so", () => {
+    const change = { type: "B2C", name: "Клієнт", taxId: null, managerId: ID, graceDays: 0, discountKop: 0 };
+    const whole = { ...change, legacyCode: null, note: null, version: 1 };
+    expect(subscriberUpdateSchema.safeParse({ ...whole, crmUrl: null }).success).toBe(true);
+    expect(subscriberUpdateSchema.safeParse(whole).error?.issues[0]?.path).toEqual(["crmUrl"]);
   });
 
   it("wants the whole record on a change", () => {

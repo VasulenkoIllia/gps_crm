@@ -69,7 +69,6 @@ function nameAndPhoneColumns(input: { fullName: string; phone: string; phone2?: 
 export interface NewContact extends Omit<FirstContact, "channel"> {
   channel: FirstContact["channel"];
   phone2?: string | null;
-  crmUrl: string;
   isPrimary: boolean;
   billingNotify: boolean;
   techNotify: boolean;

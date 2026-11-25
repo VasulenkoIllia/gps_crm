@@ -21,7 +21,7 @@ export const CONTACT_STATUS_META = {
 
 export const CRM_URL_TEXT = "Вставте повне посилання з CRM, наприклад https://…";
 
-export const crmUrlSchema = z
+const crmUrlSchema = z
   .string({ error: CRM_URL_TEXT })
   .trim()
   .max(URL_MAX_LENGTH, LONG_VALUE)
@@ -29,6 +29,12 @@ export const crmUrlSchema = z
 
 // A form holds "" for a field it left alone, and "" is no email, no phone and no chat id
 export const blankToNull = (value: unknown) => (value === "" ? null : value);
+
+// К10 (D93): a client and a contact may go without a link to the CRM, and spaces alone are no link either
+export const optionalCrmUrlSchema = z.preprocess(
+  (value) => (typeof value === "string" && !value.trim() ? null : value),
+  crmUrlSchema.nullable(),
+);
 
 export const contactNameSchema = z
   .string({ error: NAME_REQUIRED })
@@ -86,6 +92,8 @@ export const firstContactSchema = z
     fullName: contactNameSchema,
     position: positionSchema.nullish().transform(emptyToNull),
     phone: phoneSchema,
+    // Left out, the first person takes the link of the client (subscribers.md §5)
+    crmUrl: optionalCrmUrlSchema.optional(),
     ...channelFields,
   })
   .superRefine(refineChannel);
@@ -96,7 +104,7 @@ const contactFieldsInput = {
   position: positionSchema.nullish().transform(emptyToNull),
   phone: phoneSchema,
   phone2: secondPhoneSchema.optional(),
-  crmUrl: crmUrlSchema,
+  crmUrl: optionalCrmUrlSchema.optional(),
   isPrimary: z.boolean().default(false),
   billingNotify: z.boolean().default(true),
   techNotify: z.boolean().default(true),
@@ -115,7 +123,7 @@ export const contactUpdateSchema = z
     position: positionSchema.nullable().transform(emptyToNull),
     phone: phoneSchema,
     phone2: secondPhoneSchema,
-    crmUrl: crmUrlSchema,
+    crmUrl: optionalCrmUrlSchema,
     isPrimary: z.boolean(),
     billingNotify: z.boolean(),
     techNotify: z.boolean(),

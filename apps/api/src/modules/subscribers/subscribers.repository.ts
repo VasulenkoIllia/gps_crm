@@ -81,7 +81,7 @@ export interface NewSubscriber {
   type: SubscriberType;
   name: string;
   taxId: string | null;
-  crmUrl: string;
+  crmUrl: string | null;
   managerId: string;
   graceDays: number;
   discountKop: number;

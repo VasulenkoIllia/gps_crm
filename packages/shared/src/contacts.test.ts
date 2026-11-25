@@ -29,6 +29,12 @@ describe("the form of a contact", () => {
     });
   });
 
+  // К10 (D93)
+  it("takes a contact with no link to the CRM", () => {
+    expect(contactCreateSchema.parse(form({ crmUrl: undefined })).crmUrl).toBeUndefined();
+    expect(contactCreateSchema.parse(form({ crmUrl: " " })).crmUrl).toBeNull();
+  });
+
   it("wants the identifier of the chosen channel", () => {
     const problem = (fields: object) => contactCreateSchema.safeParse(form(fields)).error?.issues[0];
     expect(problem({ viberChatId: "" })).toMatchObject({

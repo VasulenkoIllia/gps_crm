@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { base32Decode, hotp, stepAt } from "../apps/api/src/modules/two-factor/totp.ts";
 
 export const ADMIN_EMAIL = "admin@example.test";
@@ -206,7 +206,35 @@ export interface NewClient {
 }
 
 const PERSON = "Фізична особа (B2C)";
-const PAYER_PHONE = "+380671112233";
+// К10 (D93): the order the client asked for, the client first, then its first person, then the payer
+const NEW_CLIENT_LABELS = [
+  "Програма",
+  "Назва або ПІБ",
+  "ЄДРПОУ / ІПН",
+  "Тип клієнта",
+  "Тариф",
+  "Знижка",
+  "Відстрочка оплати, днів",
+  "Діє з",
+  "Посилання на CRM",
+  "Старий номер",
+  "Примітка",
+  "ПІБ",
+  "Телефон",
+  "Email",
+  "Посада",
+  "Посилання на CRM",
+  "Канал повідомлень",
+  "Telegram Chat ID",
+  "Viber Chat ID",
+  "Спосіб оплати",
+];
+const IBAN_NOTE = "Реквізити отримають контакти з позначкою «Отримує повідомлення про оплату»";
+
+// The labels of the fields of a form, top to bottom
+export function formLabels(form: Locator): Locator {
+  return form.locator(".ant-form-item-label > label");
+}
 const DEFAULT_PHONE = "+380501112233";
 // What the CRM gives for a Telegram chat: a Bitrix24 open line code, Latin letters included
 const TELEGRAM_CHAT = "imol|telegrambot|26|123456789|1001";
@@ -217,12 +245,14 @@ export async function createClient(page: Page, client: NewClient): Promise<numbe
   await page.goto("/subscribers");
   await page.getByRole("button", { name: "Новий клієнт" }).click();
   const form = page.getByRole("dialog");
+  await expect(formLabels(form)).toHaveText(NEW_CLIENT_LABELS);
   await pick(page, "Тип клієнта", type);
   // The one who creates a client is its manager: the form does not ask. Checked once the form is there to look at
   await expect(form.getByLabel("Менеджер")).toHaveCount(0);
   await form.getByLabel("Назва або ПІБ").fill(client.name);
   if (client.taxId) await form.getByLabel("ЄДРПОУ / ІПН").fill(client.taxId);
-  await form.getByLabel("Посилання на CRM").fill("https://crm.example.test/clients/1");
+  // The client's link, the first of two: its first person has one of its own below
+  await form.getByLabel("Посилання на CRM").first().fill("https://crm.example.test/clients/1");
   if (client.legacyCode) await form.getByLabel("Старий номер").fill(client.legacyCode);
   await pick(page, "Програма", client.program);
   await pick(page, "Тариф", client.tariff);
@@ -234,7 +264,9 @@ export async function createClient(page: Page, client: NewClient): Promise<numbe
   await form.getByLabel("Telegram Chat ID").fill(TELEGRAM_CHAT);
   if (type === PERSON) {
     await pick(page, "Спосіб оплати", "IBAN-реквізити");
-    await form.getByLabel("Куди надсилати реквізити: телефон або пошта").fill(PAYER_PHONE);
+    // К10: IBAN asks for nothing more, the details go to the contacts of payment notices
+    await expect(form.getByText(IBAN_NOTE)).toBeVisible();
+    await expect(form.getByLabel("Куди надсилати реквізити: телефон або пошта")).toHaveCount(0);
   } else {
     await pick(page, "Спосіб оплати", "Рахунок");
     // К9: the first payer takes the client's name for a bill, and its terms are set on the payer later

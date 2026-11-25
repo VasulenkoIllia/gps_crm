@@ -62,7 +62,6 @@ describe("payers", () => {
   it.each([
     ["invoice", {}, { legalName: "Вкажіть повну назву юрособи для рахунку", taxId: "Вкажіть ЄДРПОУ або ІПН" }],
     ["vchasno", { legalName: "Назва", taxId: EDRPOU }, { vchasnoEmail: "Вкажіть пошту для відправки у «Вчасно»" }],
-    ["iban", {}, { detailsContact: "Вкажіть телефон або пошту, куди надсилати реквізити" }],
   ])("asks %s for its fields", async (paymentMethod, fields, errors) => {
     const response = await client.call("POST", `/subscribers/${subscriberId}/payers`, {
       name: "Платник",
@@ -72,6 +71,14 @@ describe("payers", () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ fieldErrors: errors });
+  });
+
+  // К10 (D93): the details go to the contacts of payment notices
+  it("takes IBAN with no contact for the details, in the database too", async () => {
+    await add({ paymentMethod: "iban", legalName: undefined, taxId: undefined });
+    await owner.payer.create({ data: { name: "Напряму", nameNorm: "напряму", paymentMethod: "iban" } });
+
+    expect((await list()).find((payer) => payer.name === "Платник")).toMatchObject({ detailsContact: null });
   });
 
   it("refuses a method without its fields in the database, whoever writes the row", async () => {

@@ -198,6 +198,21 @@ describe("clients", () => {
       );
     });
 
+    // К10 (D93): the link is not required, and the first person may have its own
+    it("makes a client with no link to the CRM, its first person taking its own link or none", async () => {
+      const contact = { fullName: "Контактна особа", phone: "0671234567", channel: "email", email: "c@example.test" };
+      const bare = await client.createClient(clientForm(client, { crmUrl: undefined, contact }));
+      const own = await client.createClient(
+        clientForm(client, { name: "Другий", contact: { ...contact, crmUrl: "https://crm.example.test/p/7" } }),
+      );
+      const linkOf = async (id: string) =>
+        items<Contact>(await client.call("GET", `/subscribers/${id}/contacts`)).map((row) => row.crmUrl);
+
+      expect((await client.card(bare.id)).crmUrl).toBeNull();
+      expect(await linkOf(bare.id)).toEqual([null]);
+      expect(await linkOf(own.id)).toEqual(["https://crm.example.test/p/7"]);
+    });
+
     it("refuses a link away from the company's CRM once one is set", async () => {
       const { app, cookie } = client;
       const { buildApp } = await import("../../app.js");
@@ -216,6 +231,7 @@ describe("clients", () => {
       const disguised = await send("https://crm.company.test@other.example/1");
       const lookalike = await send("https://crm.company.test.other.example/1");
       const fine = await send("https://crm.company.test/clients/1");
+      const none = await send("");
       await strict.close();
 
       expect(app).toBeTruthy();
@@ -226,6 +242,7 @@ describe("clients", () => {
       expect(disguised.statusCode).toBe(422);
       expect(lookalike.statusCode).toBe(422);
       expect(fine.statusCode).toBe(201);
+      expect(none.statusCode).toBe(201);
     });
   });
 
@@ -415,6 +432,19 @@ describe("clients", () => {
       const response = await client.call("PATCH", `/subscribers/${id}`, incomplete);
 
       expect(response.statusCode).toBe(400);
+    });
+
+    it("takes the link away on a change (К10)", async () => {
+      const { id } = await client.createClient();
+
+      const response = await client.call(
+        "PATCH",
+        `/subscribers/${id}`,
+        updateForm(await client.card(id), { crmUrl: null }),
+      );
+
+      expect(response.statusCode).toBe(204);
+      expect((await client.card(id)).crmUrl).toBeNull();
     });
 
     it("writes each changed field to the journal, the manager by name", async () => {

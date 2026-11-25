@@ -55,10 +55,11 @@ export function SubscriberEditDrawer({ card, open, onClose }: CardFormProps) {
       {...save.modal}
       title={`Змінити: ${card.name}`}
       open={open}
-      onSubmit={({ discount, taxId, legacyCode, note, ...values }) =>
+      onSubmit={({ discount, taxId, crmUrl, legacyCode, note, ...values }) =>
         save.submit({
           ...values,
           taxId: taxId || null,
+          crmUrl: crmUrl || null,
           legacyCode: legacyCode || null,
           note: note || null,
           discountKop: parseMoneyToKop(discount) ?? 0,

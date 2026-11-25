@@ -71,7 +71,8 @@ const BILL_FIELDS = [
 const REQUIRED_BY_METHOD: Record<PaymentMethod, readonly { field: keyof PaymentFields; message: string }[]> = {
   invoice: BILL_FIELDS,
   vchasno: [...BILL_FIELDS, { field: "vchasnoEmail", message: VCHASNO_EMAIL_REQUIRED }],
-  iban: [{ field: "detailsContact", message: DETAILS_CONTACT_REQUIRED }],
+  // К10 (D93): the details go to the contacts that get the notices of payment, so nothing more is asked
+  iban: [],
 };
 
 // П8: what the form of payment cannot go without

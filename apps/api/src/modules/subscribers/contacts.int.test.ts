@@ -118,6 +118,15 @@ describe("contacts", () => {
     expect((await client.journal("contact.primary_changed"))[0]).toMatchObject({ entityId: id });
   });
 
+  // К10 (D93)
+  it("adds and keeps a contact with no link to the CRM", async () => {
+    const id = await add({ crmUrl: undefined });
+    const response = await client.call("PATCH", `/contacts/${id}`, updateForm(await find(id), { crmUrl: "" }));
+
+    expect(response.statusCode).toBe(204);
+    expect((await find(id)).crmUrl).toBeNull();
+  });
+
   it("wants the identifier of the channel", async () => {
     const response = await client.call("POST", `/subscribers/${subscriberId}/contacts`, {
       ...CONTACT_FORM,

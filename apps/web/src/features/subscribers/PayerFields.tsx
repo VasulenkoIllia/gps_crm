@@ -1,5 +1,4 @@
 import {
-  detailsContactSchema,
   legalNameSchema,
   PAYMENT_METHODS,
   paymentProblems,
@@ -11,6 +10,8 @@ import { Form, Input, type FormInstance } from "antd";
 import { DictSelect, zodRule } from "../../ui";
 
 const METHOD_OPTIONS = Object.entries(PAYMENT_METHODS).map(([value, label]) => ({ value, label, isActive: true }));
+// К10 (D93): IBAN asks for nothing more, the details go to these contacts
+const IBAN_NOTE = "Реквізити отримають контакти з позначкою «Отримує повідомлення про оплату»";
 
 interface PayerFieldsProps {
   prefix?: string[];
@@ -20,7 +21,6 @@ interface PayerFieldsProps {
     paymentMethod?: PaymentMethod;
     legalName?: string | null;
     vchasnoEmail?: string | null;
-    detailsContact?: string | null;
     paymentTermsNote?: string | null;
   };
 }
@@ -39,13 +39,13 @@ export function PayerMethodFields({ prefix = [], isFirst = false, initial }: Pay
   const method = Form.useWatch([...prefix, "paymentMethod"]) as PaymentMethod | undefined;
   const legalName = !isFirst && needs(method, "legalName");
   const vchasnoEmail = needs(method, "vchasnoEmail");
-  const detailsContact = needs(method, "detailsContact");
   return (
     <>
       <Form.Item
         label="Спосіб оплати"
         name={[...prefix, "paymentMethod"]}
         required
+        extra={method === "iban" ? IBAN_NOTE : undefined}
         initialValue={initial?.paymentMethod}
         rules={[{ required: true, message: "Оберіть спосіб оплати" }]}
       >
@@ -73,18 +73,6 @@ export function PayerMethodFields({ prefix = [], isFirst = false, initial }: Pay
           rules={[{ required: true, message: vchasnoEmail.message }, zodRule(vchasnoEmailSchema)]}
         >
           <Input type="email" autoComplete="off" />
-        </Form.Item>
-      )}
-      {detailsContact && (
-        <Form.Item
-          label="Куди надсилати реквізити: телефон або пошта"
-          name={[...prefix, "detailsContact"]}
-          required
-          initialValue={initial?.detailsContact ?? undefined}
-          validateFirst
-          rules={[{ required: true, message: detailsContact.message }, zodRule(detailsContactSchema)]}
-        >
-          <Input autoComplete="off" />
         </Form.Item>
       )}
       {!isFirst && (
