@@ -9,7 +9,8 @@ interface TariffFieldsProps {
   open: boolean;
   dateName: string;
   initial?: { programId: string };
-  // The first tariff of a new client is from today, a change of it from the next month (D89)
+  // The first tariff of a new client is from today and may begin on any day (D89, К7 of D93); a change of it is
+  // from the next month, with no day ahead but the first of it
   isFirst?: boolean;
 }
 
@@ -52,7 +53,7 @@ export function TariffFields({ open, dateName, initial, isFirst = false }: Tarif
         initialValue={isFirst ? todayKyiv() : firstOfNextMonth(todayKyiv())}
         rules={[{ required: true, message: "Оберіть дату" }]}
       >
-        <DateInput className="form-control-wide" disabledDate={isTariffDateRefused} />
+        <DateInput className="form-control-wide" disabledDate={isFirst ? undefined : isTariffDateRefused} />
       </Form.Item>
     </>
   );

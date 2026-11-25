@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstOfNextMonth, todayKyiv } from "./dates.ts";
+import { addDays, firstOfNextMonth, todayKyiv } from "./dates.ts";
 import {
   deriveSubscriberStatus,
   subscriberStatusMeta,
@@ -123,8 +123,11 @@ describe("the form of a client", () => {
     );
   });
 
-  it("does not take a tariff date ahead of the rule", () => {
-    expect(problemsOf({ tariffValidFrom: "2099-01-01" }).tariffValidFrom).toBeTruthy();
+  // К7 (D93): a new client may be put on its tariff from any day ahead; a change keeps the rule (tariff-periods)
+  it("takes any day ahead for the first tariff, within the years a date may have", () => {
+    expect(problemsOf({ tariffValidFrom: addDays(firstOfNextMonth(today), 14) })).toEqual({});
+    expect(problemsOf({ tariffValidFrom: "2099-12-31" })).toEqual({});
+    expect(problemsOf({ tariffValidFrom: "2100-01-01" }).tariffValidFrom).toBe("Вкажіть дату");
   });
 
   it("wants the whole record on a change", () => {

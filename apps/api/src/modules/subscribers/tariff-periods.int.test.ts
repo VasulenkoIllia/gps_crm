@@ -1,8 +1,8 @@
-import { addDays, firstOfNextMonth, todayKyiv } from "@gps_crm/shared";
+import { addDays, firstOfNextMonth, todayKyiv, type SubscriberListItem } from "@gps_crm/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DbClient } from "../../core/db/client.js";
 import { connectTestAppDatabase, connectTestDatabase } from "../../core/db/test-database.js";
-import { createTariff } from "../../test-references.js";
+import { createTariff, items } from "../../test-references.js";
 import { resetClients, startClientApi, type ClientApi } from "../../test-clients.js";
 
 const today = todayKyiv();
@@ -66,6 +66,28 @@ describe("the tariff of a client", () => {
     expect(refused.json()).toMatchObject({
       fieldErrors: { validFrom: "Оберіть минулу дату, сьогодні або 1-ше число наступного місяця" },
     });
+  });
+
+  // К7 (D93): the first tariff of a new client may begin on any day ahead; a change of it keeps its own rule
+  it("puts a new client on its tariff from any day ahead", async () => {
+    const later = addDays(NEXT_FIRST, 14);
+
+    const { id } = await client.createClient({ tariffValidFrom: later });
+
+    expect(await periods(id)).toEqual([expect.objectContaining({ validFrom: later, validTo: null })]);
+    // D91: the list shows the day the tariff takes over
+    const rows = items<SubscriberListItem>(await client.call("GET", "/subscribers"));
+    expect(rows.find((row) => row.id === id)).toMatchObject({ tariffFrom: later });
+  });
+
+  it("replaces a first tariff far ahead with an earlier change, not refuses it", async () => {
+    const { id } = await client.createClient({ tariffValidFrom: addDays(NEXT_FIRST, 14) });
+
+    expect((await change(id, NEXT_FIRST)).statusCode).toBe(204);
+
+    expect(await periods(id)).toEqual([
+      expect.objectContaining({ tariffId: otherTariff, validFrom: NEXT_FIRST, validTo: null }),
+    ]);
   });
 
   it("fixes a mistake with a new version of the same date", async () => {

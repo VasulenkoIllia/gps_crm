@@ -137,7 +137,8 @@ export const subscriberCreateSchema = z
     note: noteTextSchema.nullish().transform(emptyToNull),
     programId: z.uuid(PROGRAM_TEXT),
     tariffId: z.uuid(TARIFF_REQUIRED),
-    tariffValidFrom: tariffValidFromSchema,
+    // К7 (D93): the first tariff may begin on any day ahead; a change of it keeps the rule of П25
+    tariffValidFrom: businessDateSchema,
     contact: firstContactSchema,
     payer: firstPayerSchema,
   })

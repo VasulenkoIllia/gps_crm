@@ -101,15 +101,20 @@ test.describe.serial("the clients", () => {
     expect(companyCode).toBeGreaterThanOrEqual(50_000);
     expect(companyCode).toBeLessThanOrEqual(99_999);
 
+    // К7 (D93): a new client may be put on its tariff from any day ahead, not only the first of the next month
+    const stateFrom = shownDate(addDays(firstOfNextMonth(todayKyiv()), 14));
     const stateCode = await createClient(page, {
       name: STATE_CLIENT,
       type: STATE_TYPE,
       taxId: "87654322",
       program: PROGRAM,
       tariff: TARIFF,
+      validFrom: stateFrom,
       phone: "+380503334455",
     });
     expect(stateCode).toBe(100_000);
+    await searchList(page, STATE_CLIENT);
+    await expect(page.getByRole("row", { name: new RegExp(STATE_CLIENT) })).toContainText(`з ${stateFrom}`);
   });
 
   test("a client is found by the new ID and by the old number", async ({ page }) => {
