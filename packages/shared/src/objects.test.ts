@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDays, firstOfNextMonth, todayKyiv } from "./dates.ts";
 import {
+  clientObjectsStatusSchema,
   objectListQuerySchema,
   nextObjectStatuses,
   objectCreateSchema,
@@ -78,6 +79,16 @@ describe("objectStatusChangeSchema", () => {
     const change = { status: "disconnected", validFrom: TODAY };
     expect(objectStatusChangeSchema.safeParse(change).success).toBe(false);
     expect(objectStatusChangeSchema.safeParse({ ...change, reasonId: SOME_ID }).success).toBe(true);
+  });
+});
+
+describe("clientObjectsStatusSchema", () => {
+  it("takes a pause and a return to work, a day ahead neither (К11)", () => {
+    const change = { subscriberId: SOME_ID, status: "suspended", validFrom: TODAY };
+    expect(clientObjectsStatusSchema.safeParse(change).success).toBe(true);
+    expect(clientObjectsStatusSchema.safeParse({ ...change, status: "active" }).success).toBe(true);
+    expect(clientObjectsStatusSchema.safeParse({ ...change, status: "disconnected" }).success).toBe(false);
+    expect(clientObjectsStatusSchema.safeParse({ ...change, validFrom: addDays(TODAY, 1) }).success).toBe(false);
   });
 });
 

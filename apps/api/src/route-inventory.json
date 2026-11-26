@@ -441,6 +441,11 @@
     "access": "can:objects.write"
   },
   {
+    "method": "POST",
+    "url": "/api/v1/objects/client-status",
+    "access": "can:objects.status.change"
+  },
+  {
     "method": "GET",
     "url": "/api/v1/objects/count",
     "access": "can:objects.read"

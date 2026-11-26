@@ -195,7 +195,7 @@ export function createObject(
       note,
       createdBy: actorId,
     });
-    await repo.openStatusPeriod(tx, id, { status, validFrom: statusFrom, reasonId, note: null, createdBy: actorId });
+    await repo.openStatusPeriods(tx, [id], { status, validFrom: statusFrom, reasonId, note: null, createdBy: actorId });
     for (const version of versions) await repo.openTerm(tx, id, version);
     const addons = await addAddons(tx, id, input, tariff, actorId);
     const object = { id, name, subscriberId };

@@ -1,5 +1,6 @@
 import {
   activityListSchema,
+  clientObjectsStatusResultSchema,
   createdObjectSchema,
   objectCardSchema,
   objectCountSchema,
@@ -59,6 +60,11 @@ export function fetchObjectActivity(id: string, cursor: string | null, signal: A
 
 export function createObject(input: object) {
   return apiPost("/objects", createdObjectSchema, input);
+}
+
+// К11 (D93): every active object of a client on pause, or every suspended one back to work
+export function changeClientObjectsStatus(input: object) {
+  return apiPost("/objects/client-status", clientObjectsStatusResultSchema, input);
 }
 
 export function updateObject(id: string, input: object): Promise<void> {

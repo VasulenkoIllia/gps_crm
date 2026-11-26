@@ -1,6 +1,7 @@
 import {
   activityListQuerySchema,
   addSensorSchema,
+  clientObjectsStatusSchema,
   objectAddonChangeSchema,
   objectCountQuerySchema,
   objectCreateSchema,
@@ -13,6 +14,7 @@ import {
   replaceDeviceSchema,
   replaceSimSchema,
   type ActivityList,
+  type ClientObjectsStatusResult,
   type ObjectCard,
   type ObjectCount,
   type ObjectHistory,
@@ -25,6 +27,7 @@ import { changing, creating, idOf } from "../../core/http/route-helpers.js";
 import { parseInput } from "../../core/http/validate.js";
 import { changeObjectAddons, changeObjectStatus, changeObjectTerms } from "./objects.actions.service.js";
 import { archiveObject, restoreObject } from "./objects.archive.service.js";
+import { changeClientObjectsStatus } from "./objects.client-status.service.js";
 import { addSensor, replaceDevice, replaceSim, takeSensorOff } from "./objects.equipment.service.js";
 import {
   countObjects,
@@ -92,6 +95,16 @@ function registerRecordRoutes(app: FastifyInstance, deps: AppDeps): void {
       const input = parseInput(objectStatusChangeSchema, request.body);
       return changeObjectStatus(deps, activityContext(request), recordScope(request), id, input);
     }),
+  );
+
+  // К11 (D93): every active object of a client on pause, or every suspended one back to work
+  app.post(
+    `${PATH}/client-status`,
+    { config: { access: can("objects.status.change") } },
+    (request): Promise<ClientObjectsStatusResult> => {
+      const input = parseInput(clientObjectsStatusSchema, request.body);
+      return changeClientObjectsStatus(deps, activityContext(request), recordScope(request), input);
+    },
   );
 
   app.post(

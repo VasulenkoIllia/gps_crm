@@ -18,6 +18,7 @@ import {
   type DetailTab,
   type Fact,
 } from "../../ui";
+import { ClientObjectsStatusModal } from "../objects/ClientObjectsStatusModal";
 import { ClientObjectsTab } from "../objects/ClientObjectsTab";
 import { ClientActivityTab } from "./ClientActivityTab";
 import { ContactsTab } from "./ContactsTab";
@@ -34,7 +35,7 @@ import {
 import { tariffVersionsOf, tariffVersionText } from "./subscriber-form";
 import { useConfirmedAction, type PlannedAction } from "./useConfirmedAction";
 
-const CARD_FORMS = ["edit", "tariff", "code"] as const;
+const CARD_FORMS = ["edit", "tariff", "suspend", "activate", "code"] as const;
 type CardForm = (typeof CARD_FORMS)[number];
 const isCardForm = (key: string): key is CardForm => (CARD_FORMS as readonly string[]).includes(key);
 type RecordAction = "archive" | "restore" | "delete";
@@ -119,6 +120,8 @@ function SubscriberView({ card }: { card: SubscriberCard }) {
   const navigate = useNavigate();
   const canWrite = useCan("subscribers.write") && !card.isArchived;
   const canChangeCode = useCan("subscribers.code.change") && !card.isArchived;
+  // К11 (D93): all the objects of the client at once, when there is one to change
+  const canChangeStatus = useCan("objects.status.change") && !card.isArchived;
   const canReadActivity = useCan("activity.read");
   const recordActions = useRecordActions(card);
   // The card as the form was opened on it: a refetch must not move the version under what the person is reading
@@ -163,6 +166,12 @@ function SubscriberView({ card }: { card: SubscriberCard }) {
                     { key: "tariff" as const, label: "Змінити тариф" },
                   ]
                 : []),
+              ...(canChangeStatus && card.objectsActive > 0
+                ? [{ key: "suspend" as const, label: "Призупинити об'єкти" }]
+                : []),
+              ...(canChangeStatus && card.objectsSuspended > 0
+                ? [{ key: "activate" as const, label: "Активувати об'єкти" }]
+                : []),
               ...(canChangeCode ? [{ key: "code" as const, label: "Змінити ID" }] : []),
               ...recordActions,
             ]}
@@ -178,6 +187,9 @@ function SubscriberView({ card }: { card: SubscriberCard }) {
       <SubscriberEditDrawer card={formCard} open={opened?.form === "edit"} onClose={closeForm} />
       <TariffChangeModal card={formCard} open={opened?.form === "tariff"} onClose={closeForm} />
       <CodeChangeModal card={formCard} open={opened?.form === "code"} onClose={closeForm} />
+      {/* The live card: these send no version, and the count in the text follows what a refetch says */}
+      <ClientObjectsStatusModal card={card} status="suspended" open={opened?.form === "suspend"} onClose={closeForm} />
+      <ClientObjectsStatusModal card={card} status="active" open={opened?.form === "activate"} onClose={closeForm} />
       {confirm.dialog}
     </>
   );

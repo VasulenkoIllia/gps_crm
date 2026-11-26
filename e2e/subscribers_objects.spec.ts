@@ -202,6 +202,41 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("row", { name: /Активний/ })).toHaveCount(2);
   });
 
+  test("every object of a client goes on pause at once and comes back (К11)", async ({ page }) => {
+    await page.goto("/subscribers");
+    await page.getByLabel("Пошук", { exact: true }).fill(CLIENT);
+    await page.getByRole("row", { name: new RegExp(CLIENT) }).click();
+    await cardAction(page, CLIENT, "Призупинити об'єкти");
+    const form = page.getByRole("dialog");
+    await expect(form).toContainText("Активні об'єкти клієнта (1) стануть призупиненими");
+    await expect(formLabels(form)).toHaveText(["Призупинений з", "Примітка"]);
+    // The object came back to work 2 days ago: a day before that is refused under the field, with the object named
+    await typeDate(page, "Призупинений з", shownDate(addDays(TODAY, -3)));
+    await pressInForm(page, "Призупинити");
+    await expect(
+      form.getByText(`Об'єкт «${OBJECT}» має поточний статус з ${shownDate(addDays(TODAY, -2))}`),
+    ).toBeVisible();
+    await typeDate(page, "Призупинений з", shownDate(addDays(TODAY, -1)));
+    await save(page, "Призупинити");
+    await expect(page.getByText("Призупинено об'єктів: 1")).toBeVisible();
+    await expect(page.getByRole("main")).toContainText("активні: 0, призупинені: 1");
+
+    // Nothing active is left to pause, and the way back stands in its place
+    await page.getByRole("button", { name: `Ще: ${CLIENT}`, exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Призупинити об'єкти" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Активувати об'єкти", exact: true }).click();
+    await expect(page.getByRole("dialog")).toContainText(
+      "Ті, що клієнт не подовжує, відключіть потім у картці об'єкта",
+    );
+    await save(page, "Активувати");
+    await expect(page.getByText("Активовано об'єктів: 1")).toBeVisible();
+    await expect(page.getByRole("main")).toContainText("активні: 1, призупинені: 0");
+
+    await openObject(page, OBJECT);
+    await page.getByRole("tab", { name: "Історія" }).click();
+    await expect(page.getByRole("row", { name: /Призупинений/ })).toHaveCount(2);
+  });
+
   test("an object goes on a tariff of its own, and the card keeps the version", async ({ page }) => {
     await openObject(page, OBJECT);
     await expect(page.getByRole("main")).toContainText("(тариф клієнта)");

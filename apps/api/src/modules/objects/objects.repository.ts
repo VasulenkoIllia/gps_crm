@@ -117,6 +117,28 @@ export async function updateObject(
   });
 }
 
+export interface StatusObject {
+  id: string;
+  name: string;
+  subscriberId: string;
+  statusFrom: string;
+}
+
+// К11 (D93): the live objects of a client in one status, after the lock of the client (as lockObject). One statement, so
+// what comes back is exactly what got locked.
+export async function lockClientObjectsIn(
+  tx: DbOrTx,
+  subscriberId: string,
+  status: ObjectStatus,
+): Promise<StatusObject[]> {
+  const rows = await tx.$queryRaw<{ id: string; name: string; subscriberId: string; statusFrom: Date }[]>`
+    SELECT id, name, subscriber_id AS "subscriberId", status_from AS "statusFrom" FROM objects
+    WHERE subscriber_id = ${subscriberId}::uuid AND status = ${status}::object_status AND archived_at IS NULL
+    ORDER BY id FOR NO KEY UPDATE
+  `;
+  return rows.map(({ statusFrom, ...row }) => ({ ...row, statusFrom: fromDbDate(statusFrom) }));
+}
+
 export interface NewStatusPeriod {
   status: ObjectStatus;
   validFrom: string;
@@ -125,14 +147,18 @@ export interface NewStatusPeriod {
   createdBy: string | null;
 }
 
-export async function openStatusPeriod(tx: DbOrTx, objectId: string, period: NewStatusPeriod): Promise<void> {
+// A list of objects, one for a change of its own and all of a client in one status for К11 (D93)
+export async function openStatusPeriods(tx: DbOrTx, objectIds: string[], period: NewStatusPeriod): Promise<void> {
   const { validFrom, ...fields } = period;
-  await tx.objectStatusPeriod.create({ data: { ...fields, objectId, validFrom: toDbDate(validFrom) } });
+  const date = toDbDate(validFrom);
+  await tx.objectStatusPeriod.createMany({
+    data: objectIds.map((objectId) => ({ ...fields, objectId, validFrom: date })),
+  });
 }
 
-export async function closeStatusPeriod(tx: DbOrTx, objectId: string, validTo: string): Promise<void> {
+export async function closeStatusPeriods(tx: DbOrTx, objectIds: string[], validTo: string): Promise<void> {
   await tx.objectStatusPeriod.updateMany({
-    where: { objectId, validTo: null },
+    where: { objectId: { in: objectIds }, validTo: null },
     data: { validTo: toDbDate(validTo) },
   });
 }
@@ -141,14 +167,14 @@ export async function closeStatusPeriod(tx: DbOrTx, objectId: string, validTo: s
 // of the name stays open across a change of status
 export async function mirrorStatus(
   tx: DbOrTx,
-  id: string,
+  ids: string[],
   period: NewStatusPeriod,
   updatedBy: string | null,
 ): Promise<void> {
   const validFrom = toDbDate(period.validFrom);
   const isOff = period.status === "disconnected";
-  await tx.monitoredObject.update({
-    where: { id },
+  await tx.monitoredObject.updateMany({
+    where: { id: { in: ids } },
     data: {
       status: period.status,
       statusFrom: validFrom,

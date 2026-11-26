@@ -35,7 +35,7 @@ type ObjectDeps = Pick<AppDeps, "db">;
 const REASON_TEXT = "Вкажіть причину відключення";
 const DISCONNECT_DATE_TEXT = "Дата відключення раніше дати підключення";
 
-function dateRefused(code: string, field: string, message: string): AppError {
+export function dateRefused(code: string, field: string, message: string): AppError {
   return new AppError(409, code, message, { [field]: message });
 }
 
@@ -82,9 +82,9 @@ export async function changeObjectStatus(
     const reason = reasonId ? await requireActive(tx, "disconnect-reasons", reasonId, "reasonId", REASON_TEXT) : null;
     if (object.status === "disconnected") await assertCanReconnect(tx, object);
     const period = { status: input.status, validFrom: input.validFrom, reasonId, note: input.note, createdBy: actorId };
-    await repo.closeStatusPeriod(tx, id, input.validFrom);
-    await repo.openStatusPeriod(tx, id, period);
-    await repo.mirrorStatus(tx, id, period, actorId);
+    await repo.closeStatusPeriods(tx, [id], input.validFrom);
+    await repo.openStatusPeriods(tx, [id], period);
+    await repo.mirrorStatus(tx, [id], period, actorId);
     await refreshRollup(tx, object.subscriberId);
     await recordActivity(
       tx,

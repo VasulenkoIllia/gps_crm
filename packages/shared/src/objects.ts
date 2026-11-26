@@ -154,6 +154,26 @@ export const objectStatusChangeSchema = z
   });
 export type ObjectStatusChange = z.infer<typeof objectStatusChangeSchema>;
 
+// К11 (D93): every active object of a client goes on pause in one step, and every suspended one back to work. The
+// disconnected ones stay: an object the client does not renew goes off on its own, with its reason. The key is the status
+// the objects get, the value the one they leave.
+export const CLIENT_OBJECTS_FROM = { suspended: "active", active: "suspended" } as const satisfies Partial<
+  Record<ObjectStatus, ObjectStatus>
+>;
+export type ClientObjectsStatus = keyof typeof CLIENT_OBJECTS_FROM;
+const CLIENT_OBJECTS_STATUS_KEYS = Object.keys(CLIENT_OBJECTS_FROM) as ClientObjectsStatus[];
+
+export const clientObjectsStatusSchema = z.strictObject({
+  subscriberId: z.uuid(CLIENT_TEXT),
+  status: z.enum(CLIENT_OBJECTS_STATUS_KEYS, { error: STATUS_TEXT }),
+  validFrom: pastDateSchema,
+  note: noteTextSchema.nullish().transform(emptyToNull),
+});
+export type ClientObjectsStatusChange = z.infer<typeof clientObjectsStatusSchema>;
+
+export const clientObjectsStatusResultSchema = z.strictObject({ changed: z.number().int() });
+export type ClientObjectsStatusResult = z.infer<typeof clientObjectsStatusResultSchema>;
+
 // Only what changes: a payer and a tariff live on one version, and each has its own form. An empty own tariff brings the
 // tariff of the client back.
 export const objectTermsChangeSchema = z
