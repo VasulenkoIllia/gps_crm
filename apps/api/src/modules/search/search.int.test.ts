@@ -3,8 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { isTimedOut, type DbClient } from "../../core/db/client.js";
 import { connectTestAppDatabase, connectTestDatabase } from "../../core/db/test-database.js";
 import { createUser } from "../../test-auth.js";
-import { resetObjects, setScope, startObjectApi, TODAY, type ObjectApi } from "../../test-objects.js";
-import { withoutPermission } from "../../test-references.js";
+import { createReason, resetObjects, setScope, startObjectApi, TODAY, type ObjectApi } from "../../test-objects.js";
+import { createPlace, createTariff, withoutPermission } from "../../test-references.js";
+import { HOME_PROGRAMS_MAX } from "./home.service.js";
 import { limitStatementTime } from "./search.queries.js";
 
 const IMEI = "356938035643809";
@@ -163,6 +164,7 @@ describe("the start page", () => {
     expect(response.statusCode, response.body).toBe(200);
     return response.json<Home>();
   };
+  const count = (value: number) => ({ count: value, isCapped: false });
 
   beforeAll(async () => {
     client = await startObjectApi(db, owner);
@@ -170,7 +172,6 @@ describe("the start page", () => {
 
   beforeEach(async () => {
     await resetObjects(client, owner);
-    await owner.activityEvent.deleteMany();
   });
 
   afterAll(async () => {
@@ -179,17 +180,17 @@ describe("the start page", () => {
     await owner.$disconnect();
   });
 
-  it("counts and lists at the level `own` only the person's records", async () => {
+  it("counts at the level `own` only the person's records", async () => {
     await client.createObject();
     const other = await createUser(owner, { email: "other@example.test" });
     await owner.subscriber.update({ where: { id: client.subscriberId }, data: { managerId: other.id } });
     await setScope(owner, "subscribers.read", "own");
     await setScope(owner, "objects.read", "own");
     try {
-      const { counts, recentRecords } = await home();
+      const { counts, programs } = await home();
       expect(counts.clients.count).toBe(0);
       expect(counts.activeObjects?.count).toBe(0);
-      expect(recentRecords).toEqual([]);
+      expect(programs.map((program) => [program.clients.count, program.objects?.active.count])).toEqual([[0, 0]]);
     } finally {
       await setScope(owner, "subscribers.read", "all");
       await setScope(owner, "objects.read", "all");
@@ -214,34 +215,56 @@ describe("the start page", () => {
     });
 
     const { counts } = await home();
-    expect(counts).toEqual({
-      clients: { count: 1, isCapped: false },
-      activeObjects: { count: 1, isCapped: false },
-      expiringContracts: { count: 1, isCapped: false },
+    expect(counts).toEqual({ clients: count(1), activeObjects: count(1), expiringContracts: count(1) });
+  });
+
+  // D93, Г1-Г3
+  it("counts the live clients and objects of each active program by status, in the order of the reference", async () => {
+    await client.createObject();
+    await client.createObject();
+    await client.createObject({ status: "suspended" });
+    await client.createObject({ status: "disconnected", disconnectReasonId: await createReason(client) });
+    const gone = await client.createClient({ name: "В архів" });
+    await client.call("POST", `/subscribers/${gone.id}/archive`, {});
+    const first = await createPlace(client, "Альфа", "Сервер А");
+    await client.createClient({
+      name: "Клієнт Альфи",
+      programId: first.programId,
+      tariffId: await createTariff(client, first),
     });
-  });
+    const old = await client.create("/programs", { name: "Стара" });
+    expect((await client.post(`/programs/${old}/deactivate`)).statusCode).toBe(204);
 
-  it("lists what the person changed last, newest first and each record once", async () => {
-    const objectId = await client.createObject({ name: "Тягач" });
-    const second = await client.createClient({ name: "Другий клієнт" });
-    await client.addPayer("Ще один платник");
-
-    const { recentRecords } = await home();
-    expect(recentRecords.map((record) => [record.kind, record.id])).toEqual([
-      ["subscriber", client.subscriberId],
-      ["subscriber", second.id],
-      ["object", objectId],
+    const { programs } = await home();
+    expect(programs).toEqual([
+      {
+        id: first.programId,
+        name: "Альфа",
+        clients: count(1),
+        objects: { active: count(0), suspended: count(0), disconnected: count(0) },
+      },
+      {
+        id: client.place.programId,
+        name: "Програма 1",
+        clients: count(1),
+        objects: { active: count(2), suspended: count(1), disconnected: count(1) },
+      },
     ]);
-    expect(recentRecords[2]).toMatchObject({ name: "Тягач", isArchived: false });
   });
 
-  it("shows the last changes of the system only to whoever reads the journal", async () => {
-    await client.createClient({ name: "Подія" });
+  it(`shows the first ${HOME_PROGRAMS_MAX} active programs of the reference`, async () => {
+    const names = Array.from({ length: HOME_PROGRAMS_MAX }, (_, index) => `А ${String(index + 1).padStart(2, "0")}`);
+    for (const name of names) await client.create("/programs", { name });
 
-    expect((await home()).recentActivity?.map((event) => event.action)).toContain("subscriber.created");
-    const withoutJournal = await withoutPermission(owner, "activity.read", home);
-    expect(withoutJournal.recentActivity).toBeNull();
-    const withoutObjects = await withoutPermission(owner, "objects.read", home);
-    expect(withoutObjects.counts.activeObjects).toBeNull();
+    const { programs } = await home();
+    expect(programs.map((program) => program.name)).toEqual(names);
+  });
+
+  it("leaves the objects out for whoever may not read them", async () => {
+    await client.createObject();
+
+    const { counts, programs } = await withoutPermission(owner, "objects.read", home);
+    expect(counts.activeObjects).toBeNull();
+    expect(programs.map((program) => [program.clients.count, program.objects])).toEqual([[1, null]]);
   });
 });

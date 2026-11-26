@@ -38,7 +38,7 @@ export const OBJECT_STATUS_META = {
   disconnected: { label: "Відключений", tone: "neutral" },
 } as const satisfies Record<string, StatusMeta>;
 export type ObjectStatus = keyof typeof OBJECT_STATUS_META;
-const OBJECT_STATUS_KEYS = Object.keys(OBJECT_STATUS_META) as ObjectStatus[];
+export const OBJECT_STATUS_KEYS = Object.keys(OBJECT_STATUS_META) as ObjectStatus[];
 
 // objects.md П6, П8: a disconnected object has one way back, through a new active period
 const NEXT_STATUSES: Record<ObjectStatus, ObjectStatus[]> = {

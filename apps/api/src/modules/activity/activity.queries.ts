@@ -36,7 +36,7 @@ interface EventRow {
 }
 
 export interface ActivityView {
-  // D92: a card and the home page, where a look at a file is no news
+  // D92: a card, where a look at a file is no news
   hidesFileReads?: boolean;
 }
 

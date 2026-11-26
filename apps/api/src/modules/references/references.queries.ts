@@ -15,6 +15,23 @@ import { SIMPLE_ROW, simpleTable } from "./references.repository.js";
 
 const LIST_ROW = { id: true, name: true, isActive: true, version: true } as const;
 
+// The order of a simple reference on its screen and wherever it is listed for a choice (references.md §5)
+const SIMPLE_ORDER: { sortOrder?: "asc"; nameNorm?: "asc"; id?: "asc" }[] = [
+  { sortOrder: "asc" },
+  { nameNorm: "asc" },
+  { id: "asc" },
+];
+
+// The first `limit` active programs in the order of the reference: a deactivated one has left the choice in forms
+export function listActivePrograms(db: DbOrTx, limit: number): Promise<{ id: string; name: string }[]> {
+  return db.program.findMany({
+    where: { isActive: true },
+    orderBy: SIMPLE_ORDER,
+    select: { id: true, name: true },
+    take: limit,
+  });
+}
+
 function statusWhere(query: ReferenceListQuery) {
   return query.status ? { isActive: query.status === "active" } : {};
 }
@@ -68,7 +85,7 @@ export async function listSimple(
 ): Promise<SimpleReferenceList> {
   const rows = await simpleTable(db, kind).findMany({
     where: statusWhere(query),
-    orderBy: [{ sortOrder: "asc" }, { nameNorm: "asc" }, { id: "asc" }],
+    orderBy: SIMPLE_ORDER,
     select: SIMPLE_ROW,
     ...pageArgs(query),
   });

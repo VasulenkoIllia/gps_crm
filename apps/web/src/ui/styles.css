@@ -439,7 +439,47 @@ a {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-/* Three in a row on a phone too: one under another they take half the screen before the records */
+/* D93, Г1-Г3: a panel for each program, three side by side on a computer; one or two keep that width */
+.home-programs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  column-gap: 16px;
+  align-items: start;
+}
+/* The title is a name from the reference, up to 200 characters, and may have no space to wrap at */
+.home-programs .panel-title {
+  overflow-wrap: anywhere;
+}
+.home-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+/* A link like the tiles above: the number takes the colour of a link */
+.home-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.home-stat:hover {
+  border-color: var(--accent);
+}
+/* Without the objects only the clients are left, and they take the row */
+.home-stat:only-child {
+  grid-column: 1 / -1;
+}
+.home-stat-value {
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Three in a row on a phone too: one under another they take half the screen before the programs */
 @media (max-width: 767px) {
   .home-counters {
     grid-template-columns: repeat(3, minmax(0, 1fr));

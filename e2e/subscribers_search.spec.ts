@@ -54,17 +54,25 @@ test.describe.serial("the search, the home page and the export", () => {
     await expect(page.getByText("Нічого не знайдено. Перевірте номер або назву.")).toBeVisible();
   });
 
-  test("the home page counts the records and keeps the last ones changed", async ({ page }) => {
+  test("the home page counts the records, and the clients and objects of each program", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Головна" })).toBeVisible();
     // The tiles are links now, beside the same words in the menu
     const tiles = page.getByRole("main");
-    await expect(tiles.getByRole("link", { name: /^Клієнти \d+/ })).toBeVisible();
-    await expect(tiles.getByRole("link", { name: /^Активні об'єкти \d+/ })).toBeVisible();
-    const recent = page.getByRole("region", { name: "Мої останні записи" });
-    await expect(recent.getByRole("link").first()).toHaveText(CLIENT);
-    await expect(page.getByRole("link", { name: "Увесь журнал" })).toBeVisible();
+    await expect(tiles.getByRole("link", { name: /^Клієнти \d+ Відкрити список$/ })).toBeVisible();
+    await expect(tiles.getByRole("link", { name: /^Активні об'єкти \d+ Відкрити список$/ })).toBeVisible();
+    // D93, Г1-Г3: a block of each program in place of the last records and changes
+    await expect(page.getByRole("region", { name: "Мої останні записи" })).toHaveCount(0);
+    const program = page.getByRole("region", { name: PROGRAM, exact: true });
+    for (const label of ["Клієнти", "Призупинені об'єкти", "Відключені об'єкти"]) {
+      await expect(program.getByRole("link", { name: new RegExp(`^${label} \\d+$`) })).toBeVisible();
+    }
+    await program.getByRole("link", { name: /^Активні об'єкти [1-9]/ }).click();
+    await expect(page).toHaveURL(/\/objects\?.*status=active/);
+    await expect(page).toHaveURL(/programId=/);
+    await expect(page.getByRole("row", { name: new RegExp(OBJECT) })).toBeVisible();
 
+    await page.goto("/");
     await page.getByRole("main").getByLabel("Пошук по системі").fill(OBJECT_IMEI.slice(-6));
     await page.getByRole("option", { name: new RegExp(`^${OBJECT}`) }).click();
     await expect(page.getByRole("heading", { name: OBJECT, exact: true })).toBeVisible();
@@ -106,6 +114,8 @@ test.describe.serial("the search, the home page and the export", () => {
     await page.setViewportSize(PHONE);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Головна" })).toBeVisible();
+    // The heading comes before the numbers: the width is measured once the programs are on the page
+    await expect(page.getByRole("region", { name: PROGRAM, exact: true })).toBeVisible();
     await expectNoSidewaysScroll(page);
 
     await page.goto("/objects");

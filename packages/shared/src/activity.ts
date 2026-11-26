@@ -135,7 +135,7 @@ export const PACKAGE_ITEM_ACTIONS = [
   "reference.restored",
 ] as const satisfies ActivityAction[];
 
-// D92: a look at a file changes nothing, so only the journal of actions shows it: not a card, not the home page
+// D92: a look at a file changes nothing, so only the journal of actions shows it, not a card
 export const FILE_READ_ACTIONS = [
   "contract.file_viewed",
   "contract.file_downloaded",
