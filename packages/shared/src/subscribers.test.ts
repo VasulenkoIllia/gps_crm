@@ -36,16 +36,21 @@ const problemsOf = (fields: object) =>
   );
 
 describe("client status", () => {
+  // О3 (D93): an object under repair keeps the client going as an active one does
   it.each([
-    [0, 0, 0, "disconnected"],
-    [0, 0, 3, "disconnected"],
-    [0, 2, 3, "suspended"],
-    [1, 2, 3, "partially_suspended"],
-    [1, 0, 3, "active"],
+    [0, 0, 0, 0, "disconnected"],
+    [0, 0, 0, 3, "disconnected"],
+    [0, 2, 0, 3, "suspended"],
+    [1, 2, 0, 3, "partially_suspended"],
+    [1, 0, 0, 3, "active"],
+    [0, 0, 1, 3, "active"],
+    [0, 2, 1, 0, "partially_suspended"],
   ])(
-    "active %i, suspended %i, disconnected %i reads %s",
-    (objectsActive, objectsSuspended, objectsDisconnected, label) => {
-      expect(deriveSubscriberStatus({ objectsActive, objectsSuspended, objectsDisconnected })).toBe(label);
+    "active %i, suspended %i, under repair %i, disconnected %i reads %s",
+    (objectsActive, objectsSuspended, objectsRepair, objectsDisconnected, label) => {
+      expect(deriveSubscriberStatus({ objectsActive, objectsSuspended, objectsRepair, objectsDisconnected })).toBe(
+        label,
+      );
     },
   );
 });

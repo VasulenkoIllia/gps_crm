@@ -202,6 +202,20 @@ describe("the archive of a client", () => {
     });
   });
 
+  // О3 (D93): an object under repair belongs to a client that goes on
+  it("refuses while an object is under repair, naming it among the counts", async () => {
+    const { id } = await client.createClient();
+    await owner.subscriber.update({ where: { id }, data: { objectsRepair: 1 } });
+
+    const response = await client.call("POST", `/subscribers/${id}/archive`, {});
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: "subscriber_has_objects",
+      message: "Спершу відключіть об'єкти клієнта: активних 0, призупинених 0, на ремонті 1",
+    });
+  });
+
   it("is safe to press twice", async () => {
     const { id } = await client.createClient();
 

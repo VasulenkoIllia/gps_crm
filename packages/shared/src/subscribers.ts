@@ -55,13 +55,20 @@ export function subscriberStatusMeta(status: SubscriberStatus, objectsTotal: num
 export interface ObjectCounts {
   objectsActive: number;
   objectsSuspended: number;
+  objectsRepair: number;
   objectsDisconnected: number;
 }
 
-// subscribers.md П17: no object at all reads the same as all of them disconnected
-export function deriveSubscriberStatus({ objectsActive, objectsSuspended }: ObjectCounts): SubscriberStatus {
-  if (objectsActive + objectsSuspended === 0) return "disconnected";
-  if (objectsActive === 0) return "suspended";
+// subscribers.md П17: no object at all reads the same as all of them disconnected. An object under repair (О3) stays
+// with the client as an active one does: the client goes on, only its tracker is being fixed.
+export function deriveSubscriberStatus({
+  objectsActive,
+  objectsSuspended,
+  objectsRepair,
+}: ObjectCounts): SubscriberStatus {
+  const working = objectsActive + objectsRepair;
+  if (working + objectsSuspended === 0) return "disconnected";
+  if (working === 0) return "suspended";
   return objectsSuspended > 0 ? "partially_suspended" : "active";
 }
 
@@ -272,6 +279,7 @@ export const subscriberCardSchema = z.strictObject({
   note: z.string().nullable(),
   objectsActive: z.number(),
   objectsSuspended: z.number(),
+  objectsRepair: z.number(),
   objectsDisconnected: z.number(),
   contractValidUntil: z.string().nullable(),
   contractCount: z.number(),

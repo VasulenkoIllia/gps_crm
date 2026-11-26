@@ -16,13 +16,15 @@ interface Wording {
   savedText: (changed: number) => string;
 }
 
-// К11 (D93): the disconnected ones stay, and an object the client does not renew goes off in its own card
+// К11 (D93): the disconnected ones stay, and an object the client does not renew goes off in its own card; those under
+// repair stay too and come back each in its own card (О3)
 const WORDING: Record<ClientObjectsStatus, Wording> = {
   suspended: {
     title: "Призупинити об'єкти",
     submitLabel: "Призупинити",
     consequence: (card) =>
-      `Активні об'єкти клієнта (${card.objectsActive}) стануть призупиненими. Відключені об'єкти не зміняться.`,
+      `Активні об'єкти клієнта (${card.objectsActive}) стануть призупиненими. ` +
+      "Об'єкти на ремонті й відключені не зміняться.",
     savedText: (changed) => `Призупинено об'єктів: ${changed}`,
   },
   active: {

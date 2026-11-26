@@ -331,6 +331,8 @@ model JobEvent {
 enum ObjectStatus {
   active
   suspended
+  // D93, О3: the tracker of the object is being fixed; stage 2 charges nothing for these days
+  repair
   disconnected
 
   @@map("object_status")
@@ -727,6 +729,7 @@ model Subscriber {
   status              SubscriberStatus @default(disconnected)
   objectsActive       Int              @default(0) @map("objects_active")
   objectsSuspended    Int              @default(0) @map("objects_suspended")
+  objectsRepair       Int              @default(0) @map("objects_repair")
   objectsDisconnected Int              @default(0) @map("objects_disconnected")
   note                String?
   version             Int              @default(1)

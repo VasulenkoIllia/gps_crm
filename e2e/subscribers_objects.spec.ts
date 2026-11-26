@@ -245,14 +245,21 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("row", { name: new RegExp(CLIENT) })).toBeVisible();
   });
 
-  test("an object is suspended and comes back, and a disconnect asks why", async ({ page }) => {
+  test("an object is suspended and comes back, goes under repair and back, and a disconnect asks why", async ({
+    page,
+  }) => {
     await openObject(page, OBJECT);
+    // О3 (D93): a tracker goes to be fixed and the object comes back to work; before the pause, so the object works
+    // from 2 days ago, as the next test counts on
+    await changeStatus(page, "На ремонті", addDays(TODAY, -5));
+    await changeStatus(page, "Активний", addDays(TODAY, -4));
     await changeStatus(page, "Призупинений", addDays(TODAY, -3));
     await changeStatus(page, "Активний", addDays(TODAY, -2));
 
     await page.getByRole("tab", { name: "Історія" }).click();
     await expect(page.getByRole("row", { name: /Призупинений/ })).toBeVisible();
-    await expect(page.getByRole("row", { name: /Активний/ })).toHaveCount(2);
+    await expect(page.getByRole("row", { name: /На ремонті/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Активний/ })).toHaveCount(3);
   });
 
   test("every object of a client goes on pause at once and comes back (К11)", async ({ page }) => {

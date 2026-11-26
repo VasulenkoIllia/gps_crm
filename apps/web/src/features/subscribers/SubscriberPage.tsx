@@ -67,12 +67,22 @@ function factsOf(card: SubscriberCard): Fact[] {
     { label: "Оплата", value: paymentFormat(card.graceDays) },
     { label: "Знижка", value: <Money kop={card.discountKop} /> },
     { label: "Договір діє до", value: <DateText value={card.contractValidUntil} /> },
-    {
-      label: "Об'єкти",
-      value: `активні: ${card.objectsActive}, призупинені: ${card.objectsSuspended}, відключені: ${card.objectsDisconnected}`,
-    },
+    { label: "Об'єкти", value: objectCountsText(card) },
     { label: "Примітка", value: card.note ?? <EmptyValue /> },
   ];
+}
+
+const NO_BREAK_SPACE = "\u00a0";
+
+// Each count keeps together on a phone, so the line breaks only between them (О3 made it longer)
+function objectCountsText(card: SubscriberCard): string {
+  const counts: [string, number][] = [
+    ["активні", card.objectsActive],
+    ["призупинені", card.objectsSuspended],
+    ["на ремонті", card.objectsRepair],
+    ["відключені", card.objectsDisconnected],
+  ];
+  return counts.map(([label, count]) => `${label}: ${count}`.replaceAll(" ", NO_BREAK_SPACE)).join(", ");
 }
 
 function planFor({ id, name }: SubscriberCard, key: RecordAction, onDeleted: () => void): PlannedAction {
@@ -149,7 +159,7 @@ function SubscriberView({ card }: { card: SubscriberCard }) {
             <StatusTag
               status={subscriberStatusMeta(
                 card.status,
-                card.objectsActive + card.objectsSuspended + card.objectsDisconnected,
+                card.objectsActive + card.objectsSuspended + card.objectsRepair + card.objectsDisconnected,
                 card.isArchived,
               )}
             />

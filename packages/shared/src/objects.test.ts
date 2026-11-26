@@ -134,7 +134,13 @@ describe("replaceDeviceSchema", () => {
 describe("nextObjectStatuses", () => {
   it("leaves a disconnected object one way", () => {
     expect(nextObjectStatuses("disconnected")).toEqual(["active"]);
-    expect(nextObjectStatuses("active")).toEqual(["suspended", "disconnected"]);
+    expect(nextObjectStatuses("active")).toEqual(["suspended", "repair", "disconnected"]);
+  });
+
+  // О3 (D93): a repair comes and goes as a pause does
+  it("lets a working object go to repair and come back", () => {
+    expect(nextObjectStatuses("suspended")).toEqual(["active", "repair", "disconnected"]);
+    expect(nextObjectStatuses("repair")).toEqual(["active", "suspended", "disconnected"]);
   });
 });
 

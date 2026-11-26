@@ -68,9 +68,11 @@ export async function archiveSubscriber(
   await deps.db.$transaction(async (tx) => {
     const subscriber = await requireSubscriber(tx, id, scope);
     if (subscriber.archivedAt) return;
-    const { objectsActive, objectsSuspended } = subscriber;
-    if (objectsActive + objectsSuspended > 0) {
-      const message = `Спершу відключіть об'єкти клієнта: активних ${objectsActive}, призупинених ${objectsSuspended}`;
+    const { objectsActive, objectsSuspended, objectsRepair } = subscriber;
+    if (objectsActive + objectsSuspended + objectsRepair > 0) {
+      // О3 (D93): the count under repair only when there is one, so the usual refusal reads as before
+      const repair = objectsRepair > 0 ? `, на ремонті ${objectsRepair}` : "";
+      const message = `Спершу відключіть об'єкти клієнта: активних ${objectsActive}, призупинених ${objectsSuspended}${repair}`;
       throw new AppError(409, "subscriber_has_objects", message);
     }
     const contactRows = await contacts.findActiveContacts(tx, id);

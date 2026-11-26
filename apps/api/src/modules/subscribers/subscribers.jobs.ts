@@ -8,13 +8,10 @@ const PAGE_SIZE = 1_000;
 // Three nights of silence, as auth.cleanup: one missed night is nothing to worry about
 const MAX_SILENCE_MS = 3 * 24 * 60 * 60 * 1_000;
 
+// Every count of the facts, so a new one (О3, repair) is compared without a change here
 function isOutdated(row: RollupRow, facts: ObjectCounts): boolean {
-  return (
-    row.objectsActive !== facts.objectsActive ||
-    row.objectsSuspended !== facts.objectsSuspended ||
-    row.objectsDisconnected !== facts.objectsDisconnected ||
-    row.status !== deriveSubscriberStatus(facts)
-  );
+  const counts = Object.keys(facts) as (keyof ObjectCounts)[];
+  return counts.some((count) => row[count] !== facts[count]) || row.status !== deriveSubscriberStatus(facts);
 }
 
 // П18. A repeat finds nothing to fix, so a retry is free

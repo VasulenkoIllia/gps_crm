@@ -24,6 +24,7 @@ const REQUIRED_CHECKS = [
   "subscribers_grace_days_range",
   "subscribers_discount_kop_range",
   "subscribers_object_counts",
+  "subscribers_objects_repair_count",
   "subscribers_archived_in_package",
   "contacts_archived_in_package",
   "payers_archived_in_package",
@@ -92,8 +93,11 @@ describe("schema invariants", () => {
     expect(rows).toHaveLength(1);
   });
 
+  // Validated as well: a check that came NOT VALID (О3) and lost its validating migration binds only new rows
   it.each(REQUIRED_CHECKS)("has check constraint %s", async (name) => {
-    const rows = await db.$queryRaw<unknown[]>`SELECT 1 FROM pg_constraint WHERE conname = ${name} AND contype = 'c'`;
+    const rows = await db.$queryRaw<unknown[]>`
+      SELECT 1 FROM pg_constraint WHERE conname = ${name} AND contype = 'c' AND convalidated
+    `;
     expect(rows).toHaveLength(1);
   });
 

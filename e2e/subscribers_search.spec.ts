@@ -64,7 +64,7 @@ test.describe.serial("the search, the home page and the export", () => {
     // D93, Г1-Г3: a block of each program in place of the last records and changes
     await expect(page.getByRole("region", { name: "Мої останні записи" })).toHaveCount(0);
     const program = page.getByRole("region", { name: PROGRAM, exact: true });
-    for (const label of ["Клієнти", "Призупинені об'єкти", "Відключені об'єкти"]) {
+    for (const label of ["Клієнти", "Призупинені об'єкти", "Об'єкти на ремонті", "Відключені об'єкти"]) {
       await expect(program.getByRole("link", { name: new RegExp(`^${label} \\d+$`) })).toBeVisible();
     }
     await program.getByRole("link", { name: /^Активні об'єкти [1-9]/ }).click();

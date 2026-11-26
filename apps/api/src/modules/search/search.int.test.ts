@@ -223,6 +223,7 @@ describe("the start page", () => {
     await client.createObject();
     await client.createObject();
     await client.createObject({ status: "suspended" });
+    await client.createObject({ status: "repair" });
     await client.createObject({ status: "disconnected", disconnectReasonId: await createReason(client) });
     const gone = await client.createClient({ name: "В архів" });
     await client.call("POST", `/subscribers/${gone.id}/archive`, {});
@@ -242,13 +243,13 @@ describe("the start page", () => {
         id: first.programId,
         name: "Альфа",
         clients: count(1),
-        objects: { active: count(0), suspended: count(0), disconnected: count(0) },
+        objects: { active: count(0), suspended: count(0), repair: count(0), disconnected: count(0) },
       },
       {
         id: client.place.programId,
         name: "Програма 1",
         clients: count(1),
-        objects: { active: count(2), suspended: count(1), disconnected: count(1) },
+        objects: { active: count(2), suspended: count(1), repair: count(1), disconnected: count(1) },
       },
     ]);
   });

@@ -32,18 +32,23 @@ const SIM_CHOICE_TEXT = "Оберіть нову SIM або перенесіть
 const ADDON_TWICE_TEXT = "Ця послуга вже є в списку";
 const INVALID_ID = "Некоректний ідентифікатор";
 
+// The order of the screens: the filter, the tiles of the start page, the choice of a status (as in the enum of the base)
 export const OBJECT_STATUS_META = {
   active: { label: "Активний", tone: "good" },
   suspended: { label: "Призупинений", tone: "warning" },
+  // D93, О3: the tracker is being fixed; the object works on otherwise and stage 2 charges nothing for these days
+  repair: { label: "На ремонті", tone: "pending" },
   disconnected: { label: "Відключений", tone: "neutral" },
 } as const satisfies Record<string, StatusMeta>;
 export type ObjectStatus = keyof typeof OBJECT_STATUS_META;
 export const OBJECT_STATUS_KEYS = Object.keys(OBJECT_STATUS_META) as ObjectStatus[];
 
-// objects.md П6, П8: a disconnected object has one way back, through a new active period
+// objects.md П6, П8, П9: a disconnected object has one way back, through a new active period; one under repair (О3)
+// goes and comes back as a suspended one does
 const NEXT_STATUSES: Record<ObjectStatus, ObjectStatus[]> = {
-  active: ["suspended", "disconnected"],
-  suspended: ["active", "disconnected"],
+  active: ["suspended", "repair", "disconnected"],
+  suspended: ["active", "repair", "disconnected"],
+  repair: ["active", "suspended", "disconnected"],
   disconnected: ["active"],
 };
 
@@ -155,8 +160,9 @@ export const objectStatusChangeSchema = z
 export type ObjectStatusChange = z.infer<typeof objectStatusChangeSchema>;
 
 // К11 (D93): every active object of a client goes on pause in one step, and every suspended one back to work. The
-// disconnected ones stay: an object the client does not renew goes off on its own, with its reason. The key is the status
-// the objects get, the value the one they leave.
+// disconnected ones stay: an object the client does not renew goes off on its own, with its reason. Those under repair
+// stay too (О3): each comes back from the repair on its own card. The key is the status the objects get, the value the
+// one they leave.
 export const CLIENT_OBJECTS_FROM = { suspended: "active", active: "suspended" } as const satisfies Partial<
   Record<ObjectStatus, ObjectStatus>
 >;

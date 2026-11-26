@@ -58,6 +58,47 @@ describe("the history of an object", () => {
       expect(await clientCard()).toMatchObject({ objectsActive: 0, objectsSuspended: 1, status: "suspended" });
     });
 
+    // О3 (D93): the tracker is being fixed, and the client goes on as with an active object
+    it("puts an object under repair and brings it back, the client going on", async () => {
+      const id = await client.createObject();
+
+      const response = await client.call("POST", `/objects/${id}/status`, { status: "repair", validFrom: WEEK_AGO });
+
+      expect(response.statusCode).toBe(204);
+      expect(await clientCard()).toMatchObject({ objectsActive: 0, objectsRepair: 1, status: "active" });
+      expect((await list("status=repair")).map((row) => row.id)).toEqual([id]);
+      expect(await list("status=active")).toEqual([]);
+
+      const back = await client.call("POST", `/objects/${id}/status`, { status: "active", validFrom: YESTERDAY });
+
+      expect(back.statusCode).toBe(204);
+      expect((await client.history(id)).statuses).toMatchObject([
+        { status: "active", validFrom: YESTERDAY, validTo: null },
+        { status: "repair", validFrom: WEEK_AGO, validTo: YESTERDAY },
+        { status: "active", validFrom: MONTH_AGO, validTo: WEEK_AGO },
+      ]);
+      expect(await clientCard()).toMatchObject({ objectsActive: 1, objectsRepair: 0, status: "active" });
+    });
+
+    it("takes no reason for a repair, and lets an object go off from it", async () => {
+      const id = await client.createObject({ statusFrom: WEEK_AGO });
+      const reasonId = await createReason(client, "Інша");
+
+      const withReason = await client.call("POST", `/objects/${id}/status`, {
+        status: "repair",
+        validFrom: TODAY,
+        reasonId,
+      });
+      const repair = await client.call("POST", `/objects/${id}/status`, { status: "repair", validFrom: YESTERDAY });
+      expect(repair.statusCode).toBe(204);
+      expect(await client.objectCard(id)).toMatchObject({ status: "repair" });
+      await disconnect(id);
+
+      expect(withReason.statusCode).toBe(400);
+      expect(await client.objectCard(id)).toMatchObject({ status: "disconnected" });
+      expect(await clientCard()).toMatchObject({ objectsRepair: 0, objectsDisconnected: 1, status: "disconnected" });
+    });
+
     it("wants a reason for a disconnection, and keeps it", async () => {
       const id = await client.createObject();
       const reasonId = await createReason(client);

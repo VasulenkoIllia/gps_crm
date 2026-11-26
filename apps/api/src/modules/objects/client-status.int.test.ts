@@ -98,6 +98,20 @@ describe("all the objects of a client at once", () => {
     expect(await clientCard()).toMatchObject({ status: "active", objectsActive: 2, objectsDisconnected: 1 });
   });
 
+  // О3 (D93): an object under repair comes back on its own card, and neither action moves it
+  it("leaves an object under repair as it is, both ways", async () => {
+    const working = await client.createObject({ name: "Робочий" });
+    const repair = await client.createObject({ name: "На ремонті", status: "repair" });
+
+    expect((await change("suspended")).json()).toEqual({ changed: 1 });
+    expect(await statusOf(repair)).toBe("repair");
+    expect(await clientCard()).toMatchObject({ status: "partially_suspended", objectsSuspended: 1, objectsRepair: 1 });
+
+    expect((await change("active")).json()).toEqual({ changed: 1 });
+    expect([await statusOf(working), await statusOf(repair)]).toEqual(["active", "repair"]);
+    expect(await clientCard()).toMatchObject({ status: "active", objectsActive: 1, objectsRepair: 1 });
+  });
+
   it("leaves the objects of another client and an open form as they were", async () => {
     const id = await client.createObject();
     const other = await client.createClient({ name: "Інший клієнт" });

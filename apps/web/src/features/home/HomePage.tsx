@@ -36,6 +36,7 @@ function Counters({ counts }: { counts: Home["counts"] }) {
 const OBJECT_TILE_LABELS: Record<ObjectStatus, string> = {
   active: "Активні об'єкти",
   suspended: "Призупинені об'єкти",
+  repair: "Об'єкти на ремонті",
   disconnected: "Відключені об'єкти",
 };
 

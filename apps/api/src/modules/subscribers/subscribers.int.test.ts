@@ -670,5 +670,14 @@ describe("clients", () => {
       expect(await client.card(drifted.id)).toMatchObject({ objectsActive: 0, status: "disconnected" });
       expect(await reconcileRollups(db)).toEqual({ checked: 2, fixed: 0 });
     });
+
+    // О3 (D93): the count under repair is compared too
+    it("puts right a count under repair that drifted", async () => {
+      const drifted = await client.createClient();
+      await owner.subscriber.update({ where: { id: drifted.id }, data: { objectsRepair: 2 } });
+
+      expect(await reconcileRollups(db)).toEqual({ checked: 1, fixed: 1 });
+      expect(await client.card(drifted.id)).toMatchObject({ objectsRepair: 0, status: "disconnected" });
+    });
   });
 });

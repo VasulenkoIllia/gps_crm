@@ -91,6 +91,7 @@ function subscriberRow(
     status: "disconnected",
     objects_active: 0,
     objects_suspended: 0,
+    objects_repair: 0,
     objects_disconnected: 0,
     note: plan.note ?? null,
     ...stamps(fields.moment, fields.managerId),
@@ -343,11 +344,13 @@ function rollup(clients: Client[]): void {
     const counts = {
       objectsActive: live.filter((status) => status === "active").length,
       objectsSuspended: live.filter((status) => status === "suspended").length,
+      objectsRepair: live.filter((status) => status === "repair").length,
       objectsDisconnected: live.filter((status) => status === "disconnected").length,
     };
     Object.assign(client.row, {
       objects_active: counts.objectsActive,
       objects_suspended: counts.objectsSuspended,
+      objects_repair: counts.objectsRepair,
       objects_disconnected: counts.objectsDisconnected,
       status: deriveSubscriberStatus(counts),
     });

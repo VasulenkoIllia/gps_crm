@@ -5,17 +5,20 @@ import type pg from "pg";
 const CHECKS: { what: string; sql: string }[] = [
   {
     what: "client counts and status differ from their live objects (subscribers.md П17)",
+    // An object under repair keeps its client going as an active one does (О3, deriveSubscriberStatus)
     sql: `SELECT count(*) AS wrong FROM subscribers s
           LEFT JOIN (
             SELECT subscriber_id, count(*) FILTER (WHERE status = 'active') AS active,
               count(*) FILTER (WHERE status = 'suspended') AS suspended,
+              count(*) FILTER (WHERE status = 'repair') AS repair,
               count(*) FILTER (WHERE status = 'disconnected') AS disconnected
             FROM objects WHERE archived_at IS NULL GROUP BY subscriber_id
           ) f ON f.subscriber_id = s.id
           WHERE s.objects_active <> coalesce(f.active, 0) OR s.objects_suspended <> coalesce(f.suspended, 0)
-            OR s.objects_disconnected <> coalesce(f.disconnected, 0)
-            OR s.status <> (CASE WHEN coalesce(f.active, 0) + coalesce(f.suspended, 0) = 0 THEN 'disconnected'
-                                 WHEN coalesce(f.active, 0) = 0 THEN 'suspended'
+            OR s.objects_repair <> coalesce(f.repair, 0) OR s.objects_disconnected <> coalesce(f.disconnected, 0)
+            OR s.status <> (CASE WHEN coalesce(f.active, 0) + coalesce(f.repair, 0) + coalesce(f.suspended, 0) = 0
+                                   THEN 'disconnected'
+                                 WHEN coalesce(f.active, 0) + coalesce(f.repair, 0) = 0 THEN 'suspended'
                                  WHEN coalesce(f.suspended, 0) > 0 THEN 'partially_suspended'
                                  ELSE 'active' END)::subscriber_status`,
   },

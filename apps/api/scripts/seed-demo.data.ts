@@ -1,3 +1,4 @@
+import type { ObjectStatus } from "@gps_crm/shared";
 import type { ReasonKey } from "./seed-demo.references.ts";
 
 // The clients of the demo: names from the public demo (tag `demo`, D37), all invented. Days are counted back from the
@@ -10,7 +11,7 @@ export interface ObjectPlan {
   addons?: string[];
   sensors?: number;
   // Changed later in the story, as a person would on the card
-  status?: { to: "suspended" | "disconnected"; ago: number; reason?: ReasonKey };
+  status?: { to: Exclude<ObjectStatus, "active">; ago: number; reason?: ReasonKey };
   // A tariff of its own from this many days ago, or from the 1st of next month
   ownTariff?: { key: string; ago: number | "next month" };
   replacedAgo?: number;
@@ -120,7 +121,8 @@ export const CLIENTS: ClientPlan[] = [
     ],
     objects: [
       { vehicle: "Fendt 939", model: 4, sensors: 1 },
-      { vehicle: "New Holland T7", model: 1 },
+      // О3 (D93): its tracker is being fixed
+      { vehicle: "New Holland T7", model: 1, status: { to: "repair", ago: 5 } },
       { vehicle: "МТЗ-1221", model: 1, status: { to: "suspended", ago: 30 } },
     ],
   },

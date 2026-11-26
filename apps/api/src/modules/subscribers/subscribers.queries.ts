@@ -10,6 +10,7 @@ import {
   type DuplicatesQuery,
   type ManagerList,
   type ObjectCounts,
+  type ObjectStatus,
   type SubscriberCard,
   type SubscriberCodeCheck,
   type SubscriberCount,
@@ -173,6 +174,7 @@ const PAGE_ROW = {
   status: true,
   objectsActive: true,
   objectsSuspended: true,
+  objectsRepair: true,
   objectsDisconnected: true,
   tariffFrom: true,
   createdAt: true,
@@ -196,7 +198,7 @@ function toListItem(row: SubscriberPageRow): SubscriberListItem {
     tariffName: row.tariff.name,
     tariffFrom: fromDbDate(row.tariffFrom),
     objectsActive: row.objectsActive,
-    objectsTotal: row.objectsActive + row.objectsSuspended + row.objectsDisconnected,
+    objectsTotal: row.objectsActive + row.objectsSuspended + row.objectsRepair + row.objectsDisconnected,
     managerName: row.manager.fullName,
     createdAt: row.createdAt.toISOString(),
     isArchived: row.archivedAt !== null,
@@ -296,6 +298,7 @@ export async function getSubscriberCard(db: DbOrTx, id: string, scope: RecordSco
       note: true,
       objectsActive: true,
       objectsSuspended: true,
+      objectsRepair: true,
       objectsDisconnected: true,
       createdAt: true,
       updatedAt: true,
@@ -406,12 +409,13 @@ export async function listManagers(db: DbOrTx): Promise<ManagerList> {
   return { items: rows };
 }
 
-const NO_OBJECTS: ObjectCounts = { objectsActive: 0, objectsSuspended: 0, objectsDisconnected: 0 };
+const NO_OBJECTS: ObjectCounts = { objectsActive: 0, objectsSuspended: 0, objectsRepair: 0, objectsDisconnected: 0 };
 const COUNT_OF_STATUS = {
   active: "objectsActive",
   suspended: "objectsSuspended",
+  repair: "objectsRepair",
   disconnected: "objectsDisconnected",
-} as const;
+} as const satisfies Record<ObjectStatus, keyof ObjectCounts>;
 
 // П18: what the objects themselves say. An object in the archive counts for nobody.
 export async function readObjectFacts(db: DbOrTx, subscriberIds: string[]): Promise<Map<string, ObjectCounts>> {

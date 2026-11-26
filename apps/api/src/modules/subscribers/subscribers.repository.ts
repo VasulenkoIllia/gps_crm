@@ -26,6 +26,7 @@ const ROW_SELECT = {
   tariffId: true,
   objectsActive: true,
   objectsSuspended: true,
+  objectsRepair: true,
   objectsDisconnected: true,
   archivedAt: true,
   manager: { select: { fullName: true } },
@@ -226,12 +227,9 @@ export async function deleteSubscriberRows(tx: DbOrTx, id: string): Promise<void
   await tx.subscriber.delete({ where: { id } });
 }
 
-export interface RollupRow {
+export interface RollupRow extends ObjectCounts {
   id: string;
   status: Prisma.SubscriberGetPayload<object>["status"];
-  objectsActive: number;
-  objectsSuspended: number;
-  objectsDisconnected: number;
 }
 
 export function readRollupPage(db: DbOrTx, afterId: string | null, limit: number): Promise<RollupRow[]> {
@@ -239,7 +237,14 @@ export function readRollupPage(db: DbOrTx, afterId: string | null, limit: number
     where: afterId ? { id: { gt: afterId } } : {},
     orderBy: { id: "asc" },
     take: limit,
-    select: { id: true, status: true, objectsActive: true, objectsSuspended: true, objectsDisconnected: true },
+    select: {
+      id: true,
+      status: true,
+      objectsActive: true,
+      objectsSuspended: true,
+      objectsRepair: true,
+      objectsDisconnected: true,
+    },
   });
 }
 

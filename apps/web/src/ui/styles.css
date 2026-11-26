@@ -469,8 +469,8 @@ a {
 .home-stat:hover {
   border-color: var(--accent);
 }
-/* Without the objects only the clients are left, and they take the row */
-.home-stat:only-child {
+/* The last of an odd count takes the row: the clients alone without the objects, the fifth of a program (О3) */
+.home-stat:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 .home-stat-value {
