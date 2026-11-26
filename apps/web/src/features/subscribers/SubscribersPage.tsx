@@ -95,11 +95,14 @@ export const SUBSCRIBER_COLUMNS: DataTableColumn<SubscriberListItem>[] = [
     key: "objects",
     align: "right",
     sorter: true,
-    // Active of all: «1 / 2» alone read as nothing (manual test 05.11.2026)
+    // Active of all: «1 / 2» alone read as nothing (manual test 05.11.2026). D93, О3: an active client with «0 з 1» says
+    // that its object is under repair
     render: (_, row) => (
       <span title="Активні з усіх об'єктів клієнта">
         {row.objectsActive} з {row.objectsTotal}
-        <div className="table-note">активні</div>
+        <div className="table-note">
+          {row.objectsRepair > 0 ? `активні, на ремонті: ${row.objectsRepair}` : "активні"}
+        </div>
       </span>
     ),
   },

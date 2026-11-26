@@ -90,6 +90,7 @@ const SUBSCRIBER_GROUPS: ColumnGroups<SubscriberColumnKey, SubscriberListItem> =
   ],
   objects: [
     { header: "Активних об'єктів", width: COUNT_WIDTH, value: (row) => row.objectsActive },
+    { header: "Об'єктів на ремонті", width: COUNT_WIDTH, value: (row) => row.objectsRepair },
     { header: "Усього об'єктів", width: COUNT_WIDTH, value: (row) => row.objectsTotal },
   ],
   manager: [{ header: "Менеджер", width: TEXT_WIDTH, value: (row) => row.managerName }],

@@ -1,4 +1,4 @@
-import { dateText, type ObjectListItem, type SubscriberCard } from "@gps_crm/shared";
+import { dateText, type ObjectListItem, type SubscriberCard, type SubscriberListItem } from "@gps_crm/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DbClient } from "../../core/db/client.js";
 import { connectTestAppDatabase, connectTestDatabase } from "../../core/db/test-database.js";
@@ -66,6 +66,14 @@ describe("the history of an object", () => {
 
       expect(response.statusCode).toBe(204);
       expect(await clientCard()).toMatchObject({ objectsActive: 0, objectsRepair: 1, status: "active" });
+      // The list of clients says why an active client has no active object
+      const clients = items<SubscriberListItem>(await client.call("GET", "/subscribers"));
+      expect(clients.find((row) => row.id === client.subscriberId)).toMatchObject({
+        objectsActive: 0,
+        objectsRepair: 1,
+        objectsTotal: 1,
+        status: "active",
+      });
       expect((await list("status=repair")).map((row) => row.id)).toEqual([id]);
       expect(await list("status=active")).toEqual([]);
 

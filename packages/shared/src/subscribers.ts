@@ -232,6 +232,8 @@ const subscriberListItemSchema = z.strictObject({
   // D91: the day the tariff takes over, later than today for a planned one
   tariffFrom: z.string(),
   objectsActive: z.number(),
+  // D93, О3: a client with only an object under repair is active, so the list says why its active ones are fewer
+  objectsRepair: z.number(),
   objectsTotal: z.number(),
   managerName: z.string(),
   createdAt: z.string(),

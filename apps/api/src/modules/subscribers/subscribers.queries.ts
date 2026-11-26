@@ -198,6 +198,7 @@ function toListItem(row: SubscriberPageRow): SubscriberListItem {
     tariffName: row.tariff.name,
     tariffFrom: fromDbDate(row.tariffFrom),
     objectsActive: row.objectsActive,
+    objectsRepair: row.objectsRepair,
     objectsTotal: row.objectsActive + row.objectsSuspended + row.objectsRepair + row.objectsDisconnected,
     managerName: row.manager.fullName,
     createdAt: row.createdAt.toISOString(),
