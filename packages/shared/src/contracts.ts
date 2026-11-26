@@ -103,7 +103,7 @@ export const contractUpdateSchema = z
   .superRefine(refineDates);
 export type ContractUpdate = z.infer<typeof contractUpdateSchema>;
 
-const contractClientSchema = z.strictObject({ id: z.string(), name: z.string(), code: z.number() });
+const contractClientSchema = z.strictObject({ id: z.string(), name: z.string(), code: z.string() });
 const contractPayerSchema = z.strictObject({ id: z.string(), name: z.string(), taxId: z.string().nullable() });
 
 const contractSchema = z.strictObject({

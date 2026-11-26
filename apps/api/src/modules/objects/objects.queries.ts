@@ -3,6 +3,7 @@ import {
   encodeListCursor,
   normalizeName,
   reverseDigits,
+  subscriberCodeOf,
   type ObjectCount,
   type ObjectCountQuery,
   type ObjectList,
@@ -23,7 +24,6 @@ const MIN_NAME_SEARCH = 3;
 const MIN_NUMBER_SEARCH = 4;
 const MATCHES_MAX = 200;
 const PHONE_LIKE = /^[\d\s()+-]+$/;
-const CODE_DIGITS = /^\d{5,15}$/;
 
 type Where = Prisma.MonitoredObjectWhereInput;
 
@@ -109,11 +109,11 @@ async function devicesByNumber(db: DbOrTx, digits: string): Promise<string[]> {
 }
 
 async function clientsByText(db: DbOrTx, text: string): Promise<string[]> {
-  const digits = text.replace(/\D/g, "");
+  const code = subscriberCodeOf(text);
   const name = normalizeName(text);
   const nameNorm = { contains: escapeLike(name) };
   const matches: Prisma.SubscriberWhereInput[] = [
-    { legacyCode: text },
+    ...(code ? [{ code }] : []),
     // Live and archived clients both, by the partial index of each: without the archive in the condition neither index
     // applies and the lookup read every client, 200 ms on the seed of 1M (D84)
     ...(name.length >= MIN_NAME_SEARCH
@@ -122,8 +122,9 @@ async function clientsByText(db: DbOrTx, text: string): Promise<string[]> {
           { nameNorm, archivedAt: { not: null } },
         ]
       : []),
-    ...(CODE_DIGITS.test(digits) ? [{ code: BigInt(digits) }] : []),
   ];
+  // Prisma reads an empty OR as no condition at all
+  if (matches.length === 0) return [];
   const rows = await db.subscriber.findMany({ where: { OR: matches }, take: MATCHES_MAX, select: { id: true } });
   return rows.map((row) => row.id);
 }
@@ -197,7 +198,7 @@ function toListItem(row: PageRow): ObjectListItem {
     id: row.id,
     name: row.name,
     subscriberId: row.subscriberId,
-    subscriberCode: Number(subscriber.code),
+    subscriberCode: subscriber.code,
     subscriberName: subscriber.name,
     programName: program.name,
     tariffName: tariff.name,

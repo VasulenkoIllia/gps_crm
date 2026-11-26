@@ -38,8 +38,7 @@ const archivedField = { isArchived: z.boolean() };
 
 const clientHitSchema = z.strictObject({
   id: z.string(),
-  code: z.number(),
-  legacyCode: z.string().nullable(),
+  code: z.string(),
   name: z.string(),
   taxId: z.string().nullable(),
   ...archivedField,
@@ -51,7 +50,7 @@ const contactHitSchema = z.strictObject({
   fullName: z.string(),
   phone: z.string(),
   subscriberId: z.string(),
-  subscriberCode: z.number(),
+  subscriberCode: z.string(),
   subscriberName: z.string(),
   ...archivedField,
 });
@@ -61,7 +60,7 @@ const objectHitSchema = z.strictObject({
   id: z.string(),
   name: z.string(),
   imei: z.string().nullable(),
-  subscriberCode: z.number(),
+  subscriberCode: z.string(),
   subscriberName: z.string(),
   ...archivedField,
 });

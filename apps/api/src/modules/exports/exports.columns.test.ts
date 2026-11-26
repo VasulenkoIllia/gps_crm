@@ -29,7 +29,6 @@ describe("the order of the columns of an export", () => {
       "ЄДРПОУ / ІПН",
       "Створено",
       "ID",
-      "Старий номер",
       "Тип",
       "Статус",
       "Програма",

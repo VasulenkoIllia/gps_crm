@@ -1,4 +1,4 @@
-import { SUBSCRIBER_TYPES, type IdSeries } from "@gps_crm/shared";
+import { seriesCode, SUBSCRIBER_TYPES, type IdSeries } from "@gps_crm/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "antd";
 import { useMemo, useState } from "react";
@@ -9,7 +9,8 @@ import { deleteIdSeries, fetchIdSeries, ID_SERIES_KEY } from "./id-series.api";
 import { IdSeriesForm } from "./IdSeriesForm";
 
 const EXPLANATION =
-  "Серія задає, з якого діапазону система бере ID для нових клієнтів обраних типів. " +
+  "Серія задає, з якого діапазону система бере ID для нових клієнтів обраних програми й типів, з літерами перед номером. " +
+  "Без серії ID нового клієнта вказують у формі вручну, так само старих клієнтів з їхніми ID. " +
   "Наявні ID зміна серії не змінює. ID можна змінити вручну в картці клієнта.";
 const ACTIONS = [
   { key: "edit", label: "Змінити" },
@@ -19,14 +20,20 @@ const ACTIONS = [
 function buildColumns(canManage: boolean, onAction: (row: IdSeries, key: string) => void) {
   const columns: DataTableColumn<IdSeries>[] = [
     { title: "Назва", dataIndex: "name" },
+    { title: "Програма", dataIndex: "programName" },
     {
       title: "Типи клієнтів",
       key: "types",
       render: (_, row) => row.types.map((type) => SUBSCRIBER_TYPES[type]).join(", ") || <EmptyValue />,
     },
-    { title: "Від", dataIndex: "rangeFrom", align: "right" },
-    { title: "До", dataIndex: "rangeTo", align: "right" },
-    { title: "Наступний", dataIndex: "nextNumber", align: "right" },
+    { title: "Від", key: "rangeFrom", align: "right", render: (_, row) => seriesCode(row.prefix, row.rangeFrom) },
+    { title: "До", key: "rangeTo", align: "right", render: (_, row) => seriesCode(row.prefix, row.rangeTo) },
+    {
+      title: "Наступний",
+      key: "nextNumber",
+      align: "right",
+      render: (_, row) => seriesCode(row.prefix, row.nextNumber),
+    },
     { title: "Лишилось", dataIndex: "numbersLeft", align: "right" },
     {
       title: <span className="visually-hidden">Дії</span>,
@@ -53,7 +60,7 @@ function IdSeriesScreen() {
         }
         ask({
           title: `Видалити серію «${row.name}»?`,
-          consequence: "Видані ID лишаться. Серію з типами клієнтів видалити не можна.",
+          consequence: "Видані ID лишаться. Серію з типами клієнтів видалити не можна: спершу приберіть з неї типи.",
           actionLabel: "Видалити",
           doneText: "Серію видалено",
           isDanger: true,

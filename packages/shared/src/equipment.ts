@@ -242,7 +242,7 @@ const placeSchema = z.strictObject({
   objectName: z.string(),
   subscriberId: z.string(),
   subscriberName: z.string(),
-  subscriberCode: z.number(),
+  subscriberCode: z.string(),
   installedOn: z.string(),
   contractorName: z.string().nullable(),
 });

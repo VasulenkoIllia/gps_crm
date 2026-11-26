@@ -55,12 +55,11 @@ export function SubscriberEditDrawer({ card, open, onClose }: CardFormProps) {
       {...save.modal}
       title={`Змінити: ${card.name}`}
       open={open}
-      onSubmit={({ discount, taxId, crmUrl, legacyCode, note, ...values }) =>
+      onSubmit={({ discount, taxId, crmUrl, note, ...values }) =>
         save.submit({
           ...values,
           taxId: taxId || null,
           crmUrl: crmUrl || null,
-          legacyCode: legacyCode || null,
           note: note || null,
           discountKop: parseMoneyToKop(discount) ?? 0,
           version: card.version,
@@ -168,7 +167,7 @@ export function CodeChangeModal({ card, open, onClose }: CardFormProps) {
         extra={holderNote(check.data)}
         rules={[zodRule(subscriberCodeSchema)]}
       >
-        <Input inputMode="numeric" autoComplete="off" autoFocus />
+        <Input autoComplete="off" autoFocus />
       </Form.Item>
     </FormModal>
   );

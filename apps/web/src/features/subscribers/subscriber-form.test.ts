@@ -1,7 +1,7 @@
-import { firstOfNextMonth, todayKyiv, type Tariff } from "@gps_crm/shared";
+import { firstOfNextMonth, todayKyiv, type IdSeries, type Tariff } from "@gps_crm/shared";
 import dayjs from "dayjs";
 import { describe, expect, it } from "vitest";
-import { isTariffDateRefused, tariffLabel, tariffOptionsOf, tariffVersionsOf } from "./subscriber-form";
+import { isTariffDateRefused, offeredCode, tariffLabel, tariffOptionsOf, tariffVersionsOf } from "./subscriber-form";
 
 const tariff = (id: string, programId: string): Tariff => ({
   id,
@@ -80,5 +80,34 @@ describe("tariffVersionsOf", () => {
     const { current, next } = tariffVersionsOf([version("first", "2026-12-01")], "2026-11-05");
     expect(current).toBeNull();
     expect(next?.id).toBe("first");
+  });
+});
+
+describe("the ID a new client is offered", () => {
+  const series = (fields: Partial<IdSeries>): IdSeries => ({
+    id: "s1",
+    version: 1,
+    name: "Unitrack юрособи",
+    programId: "unitrack",
+    programName: "Unitrack",
+    prefix: "U",
+    rangeFrom: 50_001,
+    rangeTo: 99_999,
+    nextNumber: 50_007,
+    types: ["B2B", "B2G"],
+    numbersLeft: 49_993,
+    ...fields,
+  });
+
+  it("is the next number of the series of the program and the type, with its letters", () => {
+    expect(offeredCode([series({})], "unitrack", "B2G")).toEqual({ code: "U50007", seriesName: "Unitrack юрособи" });
+  });
+
+  it("is none before the program and the type, for another program, or past the end of the series", () => {
+    expect(offeredCode([series({})], undefined, "B2B")).toBeNull();
+    expect(offeredCode([series({})], "unitrack", undefined)).toBeNull();
+    expect(offeredCode([series({})], "forguard", "B2B")).toBeNull();
+    expect(offeredCode([series({})], "unitrack", "B2C")).toBeNull();
+    expect(offeredCode([series({ numbersLeft: 0, nextNumber: 100_000 })], "unitrack", "B2B")).toBeNull();
   });
 });

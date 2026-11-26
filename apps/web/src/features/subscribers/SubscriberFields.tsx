@@ -1,7 +1,6 @@
 import {
   discountTextSchema,
   graceDaysSchema,
-  legacyCodeSchema,
   noteTextSchema,
   optionalCrmUrlSchema,
   payerTaxIdSchema,
@@ -12,6 +11,7 @@ import {
 import { Form, Input, InputNumber } from "antd";
 import { DictSelect, MoneyInput, zodRule } from "../../ui";
 import { usePaymentTaxId } from "./PayerFields";
+import { SubscriberCodeField, type OfferedCode } from "./SubscriberCodeField";
 import { ProgramField, TariffDateField, TariffField } from "./TariffFields";
 
 const TYPE_OPTIONS = Object.entries(SUBSCRIBER_TYPES).map(([value, label]) => ({ value, label, isActive: true }));
@@ -25,19 +25,17 @@ export interface SubscriberValues {
   managerId: string;
   graceDays: number;
   discount: string;
-  legacyCode?: string;
   note?: string;
 }
 
 interface SubscriberFieldsProps {
   // Left out on a new client: the one who creates it is its manager, the server sets that (subscribers.md П14)
   managers?: { options: { value: string; label: string; isActive: boolean }[]; isLoading: boolean; hasError: boolean };
-  // Only a new client: its first tariff, each field in its place of the order of К10 (D93)
-  tariff?: { open: boolean; dateName: string };
-  initial?: Partial<Omit<SubscriberValues, "taxId" | "crmUrl" | "legacyCode" | "note">> & {
+  // Only a new client: its first tariff and its ID, each field in its place of the order of К10 (D93)
+  tariff?: { open: boolean; dateName: string; offered: OfferedCode };
+  initial?: Partial<Omit<SubscriberValues, "taxId" | "crmUrl" | "note">> & {
     taxId?: string | null;
     crmUrl?: string | null;
-    legacyCode?: string | null;
     note?: string | null;
   };
 }
@@ -61,6 +59,7 @@ export function SubscriberFields({ managers, tariff, initial }: SubscriberFields
         </Form.Item>
       )}
       {tariff && <ProgramField open={tariff.open} />}
+      {tariff && <SubscriberCodeField offered={tariff.offered} />}
       <Form.Item
         label="Назва або ПІБ"
         name="name"
@@ -118,14 +117,6 @@ export function SubscriberFields({ managers, tariff, initial }: SubscriberFields
         rules={[zodRule(optionalCrmUrlSchema.optional())]}
       >
         <Input autoComplete="off" placeholder="https://" />
-      </Form.Item>
-      <Form.Item
-        label="Старий номер"
-        name="legacyCode"
-        initialValue={initial?.legacyCode ?? undefined}
-        rules={[zodRule(legacyCodeSchema.optional())]}
-      >
-        <Input autoComplete="off" />
       </Form.Item>
       <Form.Item
         label="Примітка"

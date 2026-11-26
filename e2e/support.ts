@@ -201,7 +201,8 @@ export interface NewClient {
   validFrom?: string;
   type?: string;
   taxId?: string;
-  legacyCode?: string;
+  // К1 of D93: the ID of an old client, typed over the one of the series
+  code?: string;
   phone?: string;
 }
 
@@ -209,6 +210,7 @@ const PERSON = "Фізична особа (B2C)";
 // К10 (D93): the order the client asked for, the client first, then its first person, then the payer
 const NEW_CLIENT_LABELS = [
   "Програма",
+  "ID",
   "Назва або ПІБ",
   "ЄДРПОУ / ІПН",
   "Тип клієнта",
@@ -217,7 +219,6 @@ const NEW_CLIENT_LABELS = [
   "Відстрочка оплати, днів",
   "Діє з",
   "Посилання на CRM",
-  "Старий номер",
   "Примітка",
   "ПІБ",
   "Телефон",
@@ -240,7 +241,7 @@ const DEFAULT_PHONE = "+380501112233";
 const TELEGRAM_CHAT = "imol|telegrambot|26|123456789|1001";
 
 // From the list to the card of a new client, and back with the ID it was given
-export async function createClient(page: Page, client: NewClient): Promise<number> {
+export async function createClient(page: Page, client: NewClient): Promise<string> {
   const type = client.type ?? PERSON;
   await page.goto("/subscribers");
   await page.getByRole("button", { name: "Новий клієнт" }).click();
@@ -253,8 +254,11 @@ export async function createClient(page: Page, client: NewClient): Promise<numbe
   if (client.taxId) await form.getByLabel("ЄДРПОУ / ІПН").fill(client.taxId);
   // The client's link, the first of two: its first person has one of its own below
   await form.getByLabel("Посилання на CRM").first().fill("https://crm.example.test/clients/1");
-  if (client.legacyCode) await form.getByLabel("Старий номер").fill(client.legacyCode);
   await pick(page, "Програма", client.program);
+  // К2, К10: the program and the type bring the next ID of their series, and a person may type another one
+  const code = form.getByLabel("ID", { exact: true });
+  await expect(code).toHaveValue(/^[A-Z]{0,3}\d{4,}$/);
+  if (client.code) await code.fill(client.code);
   await pick(page, "Тариф", client.tariff);
   if (client.validFrom) await typeDate(page, "Діє з", client.validFrom);
   if (type === PERSON) await expect(form.getByLabel("ПІБ", { exact: true })).toHaveValue(client.name);
@@ -274,8 +278,8 @@ export async function createClient(page: Page, client: NewClient): Promise<numbe
     await expect(form.getByLabel("Умови оплати")).toHaveCount(0);
   }
   await pressInForm(page, "Створити");
-  const created = page.getByText(/Клієнта створено, ID \d+/);
+  const created = page.getByText(/Клієнта створено, ID [A-Z]{0,3}\d+/);
   await expect(created).toBeVisible();
   await expect(page.getByRole("heading", { name: client.name, exact: true })).toBeVisible();
-  return Number(/\d+/.exec((await created.textContent()) ?? "")?.[0]);
+  return /[A-Z]{0,3}\d+$/.exec((await created.textContent()) ?? "")?.[0] ?? "";
 }

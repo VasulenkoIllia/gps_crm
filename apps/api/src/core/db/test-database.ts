@@ -52,8 +52,8 @@ const STARTING_SERIES = [
   { name: "Юрособи", rangeFrom: 50_000n, rangeTo: 99_999n, types: ["B2B", "B2G"] },
 ] as const;
 
-// Everything of the clients, and the series as the migration left them. Here and not in the module: the tables hold
-// users and tariffs by foreign keys, so the helpers that clear those come through this first.
+// Everything of the clients and the series. Here and not in the module: the tables hold users and tariffs by foreign
+// keys, so the helpers that clear those come through this first.
 export async function clearClientData(owner: DbClient): Promise<void> {
   await owner.sensorInstallation.deleteMany();
   await owner.simInstallation.deleteMany();
@@ -75,12 +75,17 @@ export async function clearClientData(owner: DbClient): Promise<void> {
   await owner.subscriber.deleteMany();
   await owner.subscriberIdSeriesType.deleteMany();
   await owner.subscriberIdSeries.deleteMany();
+}
+
+// The series of the tests for one program, as the screen «Серії ID» would set them up: numbers with no letters, so the
+// tests read the ID as before К2 of D93
+export async function createStartingSeries(owner: DbClient, programId: string): Promise<void> {
   for (const { types, name, rangeFrom, rangeTo } of STARTING_SERIES) {
-    const nameNorm = name.toLowerCase();
     await owner.subscriberIdSeries.create({
       data: {
         name,
-        nameNorm,
+        nameNorm: name.toLowerCase(),
+        programId,
         rangeFrom,
         rangeTo,
         nextNumber: rangeFrom,

@@ -207,6 +207,8 @@ export const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   basedOn: "На основі тарифу",
   code: "ID",
   series: "Серія",
+  prefix: "Літери ID",
+  // К6 of D93 took the field away; the changes of it written before still read in the journal
   legacyCode: "Старий номер",
   type: "Тип",
   taxId: "ЄДРПОУ / ІПН",

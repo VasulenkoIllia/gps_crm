@@ -41,7 +41,7 @@ import {
   type SubscriberFilters,
 } from "./subscribers.api";
 
-const SEARCH_HINT = "Назва, ID, старий номер, ЄДРПОУ, телефон, email, IMEI, SIM";
+const SEARCH_HINT = "Назва, ID, ЄДРПОУ, телефон, email, IMEI, SIM";
 const STATUS_OPTIONS = Object.entries(SUBSCRIBER_STATUS_FILTER_META).map(([value, { label }]) => ({ value, label }));
 const TYPE_OPTIONS = Object.entries(SUBSCRIBER_TYPES).map(([value, label]) => ({ value, label }));
 
@@ -71,12 +71,7 @@ export const SUBSCRIBER_COLUMNS: DataTableColumn<SubscriberListItem>[] = [
     title: "ID",
     key: "code",
     sorter: true,
-    render: (_, row) => (
-      <>
-        {row.code}
-        {row.legacyCode && <div className="table-note">стар. {row.legacyCode}</div>}
-      </>
-    ),
+    render: (_, row) => row.code,
   },
   { title: "Тип", key: "type", render: (_, row) => SUBSCRIBER_TYPE_SHORT[row.type] },
   {

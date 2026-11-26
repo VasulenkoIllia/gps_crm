@@ -6,7 +6,6 @@ import {
   discountTextSchema,
   isTariffDateAllowed,
   paymentFormat,
-  subscriberCodeSchema,
   subscriberCreateSchema,
   subscriberListQuerySchema,
   subscriberUpdateSchema,
@@ -142,7 +141,7 @@ describe("the form of a client", () => {
 
   it("takes no link on a change, but only when it is said so", () => {
     const change = { type: "B2C", name: "Клієнт", taxId: null, managerId: ID, graceDays: 0, discountKop: 0 };
-    const whole = { ...change, legacyCode: null, note: null, version: 1 };
+    const whole = { ...change, note: null, version: 1 };
     expect(subscriberUpdateSchema.safeParse({ ...whole, crmUrl: null }).success).toBe(true);
     expect(subscriberUpdateSchema.safeParse(whole).error?.issues[0]?.path).toEqual(["crmUrl"]);
   });
@@ -150,19 +149,7 @@ describe("the form of a client", () => {
   it("wants the whole record on a change", () => {
     const issues = subscriberUpdateSchema.safeParse({ type: "B2C", name: "Клієнт", version: 1 }).error?.issues ?? [];
     expect(issues.map((issue) => issue.path.join("."))).toEqual(
-      expect.arrayContaining(["crmUrl", "taxId", "managerId", "graceDays", "discountKop", "legacyCode", "note"]),
-    );
-  });
-});
-
-describe("the ID typed by hand", () => {
-  it.each(["10000", "1234567890"])("takes %s", (code) => {
-    expect(subscriberCodeSchema.safeParse(code).success).toBe(true);
-  });
-
-  it.each(["9999", "1234", "12a45", "", "1234567890123456", "00123", "012345"])("refuses %s", (code) => {
-    expect(subscriberCodeSchema.safeParse(code).error?.issues[0]?.message).toBe(
-      "ID складається лише з цифр, не менше 5, і не починається з нуля",
+      expect.arrayContaining(["crmUrl", "taxId", "managerId", "graceDays", "discountKop", "note"]),
     );
   });
 });
@@ -181,7 +168,13 @@ describe("the discount in a form", () => {
 describe("the query of the list", () => {
   it("does not let text into a numeric sort", () => {
     const cursor = `abc_${ID}`;
-    expect(subscriberListQuerySchema.safeParse({ sort: "code", cursor }).success).toBe(false);
+    expect(subscriberListQuerySchema.safeParse({ sort: "objects", cursor }).success).toBe(false);
     expect(subscriberListQuerySchema.safeParse({ sort: "name", cursor }).success).toBe(true);
+  });
+
+  it("takes only the order key of an ID after a page sorted by ID", () => {
+    expect(subscriberListQuerySchema.safeParse({ sort: "code", cursor: `abc_${ID}` }).success).toBe(false);
+    expect(subscriberListQuerySchema.safeParse({ sort: "code", cursor: `U10001_${ID}` }).success).toBe(false);
+    expect(subscriberListQuerySchema.safeParse({ sort: "code", cursor: `U000000000010001_${ID}` }).success).toBe(true);
   });
 });

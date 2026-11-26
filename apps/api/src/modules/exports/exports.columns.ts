@@ -68,17 +68,14 @@ function columnsIn<K extends string, T>(groups: ColumnGroups<K, T>, keys: readon
   return keys.flatMap((key) => groups[key]);
 }
 
-// П2: the columns of the screen and the service ones, the client's ID and old number and the dates
+// П2: the columns of the screen and the service ones, the client's ID and the dates
 const SUBSCRIBER_GROUPS: ColumnGroups<SubscriberColumnKey, SubscriberListItem> = {
   name: [
     { header: "Назва", width: NAME_WIDTH, value: (row) => row.name },
     { header: "ЄДРПОУ / ІПН", width: CODE_WIDTH, value: (row) => row.taxId },
   ],
   createdAt: [{ header: "Створено", width: DATE_WIDTH, isDate: true, value: (row) => dayOf(row.createdAt) }],
-  code: [
-    { header: "ID", width: CODE_WIDTH, value: (row) => row.code },
-    { header: "Старий номер", width: CODE_WIDTH, value: (row) => row.legacyCode },
-  ],
+  code: [{ header: "ID", width: CODE_WIDTH, value: (row) => row.code }],
   type: [{ header: "Тип", width: TEXT_WIDTH, value: (row) => SUBSCRIBER_TYPES[row.type] }],
   status: [
     {

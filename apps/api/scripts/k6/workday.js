@@ -168,11 +168,11 @@ function clientTabs() {
 function clientUpdate() {
   const card = get(`/subscribers/${ownClient().id}`);
   if (card.status !== 200) return;
-  const { id, type, name, taxId, crmUrl, managerId, graceDays, discountKop, legacyCode, version } = card.json();
+  const { id, type, name, taxId, crmUrl, managerId, graceDays, discountKop, version } = card.json();
   const note = `Перевірка навантаження ${Date.now()}`;
   // A client without the link to the CRM asks for it on the next change (D36), as the form does
   const link = crmUrl ?? `https://crm.example.test/clients/${id}`;
-  const body = { type, name, taxId, crmUrl: link, managerId, graceDays, discountKop, legacyCode, note, version };
+  const body = { type, name, taxId, crmUrl: link, managerId, graceDays, discountKop, note, version };
   request("PATCH", `/subscribers/${id}`, body);
 }
 

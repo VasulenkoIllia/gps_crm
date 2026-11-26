@@ -80,7 +80,7 @@ describe("contracts", () => {
       status: "active",
       isExpiring: false,
       fileName: null,
-      subscriber: { id: subscriberId, name: "Клієнт", code: 10_000 },
+      subscriber: { id: subscriberId, name: "Клієнт", code: "10000" },
       payer: { id: payerId, name: "Клієнт" },
     });
   });
@@ -184,12 +184,12 @@ describe("contracts", () => {
     expect((await numbers("status=active")).sort()).toEqual(["діючий", "на межі", "спливає"].sort());
   });
 
-  it("finds a contract by number, client, ID, legacy number, payer and tax number", async () => {
+  it("finds a contract by number, client, ID with letters or without, payer and tax number", async () => {
     const company = await client.createClient({
       type: "B2B",
       name: "Обрій",
       taxId: "12345678",
-      legacyCode: "S-5",
+      code: "F9005",
       payer: { paymentMethod: "invoice", legalName: "Повна назва" },
     });
     const payers = items<{ id: string }>(await client.call("GET", `/subscribers/${company.id}/payers`));
@@ -198,8 +198,8 @@ describe("contracts", () => {
 
     expect(await numbers(`q=${encodeURIComponent("дг-7")}`)).toEqual(["ДГ-777"]);
     expect(await numbers(`q=${encodeURIComponent("обрій")}`)).toEqual(["ДГ-777"]);
-    expect(await numbers(`q=${company.code}`)).toEqual(["ДГ-777"]);
-    expect(await numbers("q=S-5")).toEqual(["ДГ-777"]);
+    expect(await numbers("q=f9005")).toEqual(["ДГ-777"]);
+    expect(await numbers(`q=${(await client.createClient()).code}`)).toEqual([]);
     expect(await numbers("q=1234")).toEqual(["ДГ-777"]);
     expect(await numbers(`subscriberId=${company.id}`)).toEqual(["ДГ-777"]);
   });

@@ -44,7 +44,6 @@ function factsOf(card: SubscriberCard): Fact[] {
   const { current: tariff, next } = tariffVersionsOf(card.tariffHistory, todayKyiv());
   return [
     { label: "ID", value: card.code },
-    { label: "Старий номер", value: card.legacyCode ?? <EmptyValue /> },
     { label: "Тип", value: SUBSCRIBER_TYPES[card.type] },
     { label: "ЄДРПОУ / ІПН", value: card.taxId ?? <EmptyValue /> },
     { label: "Менеджер", value: card.managerName },

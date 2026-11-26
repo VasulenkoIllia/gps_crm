@@ -16,7 +16,7 @@ describe("the global search", () => {
   const owner: DbClient = connectTestDatabase();
   const db: DbClient = connectTestAppDatabase();
   let client: ObjectApi;
-  let clientCode: number;
+  let clientCode: string;
   let objectId: string;
 
   const search = async (query: string, archived = false): Promise<SearchResult> => {
@@ -76,11 +76,11 @@ describe("the global search", () => {
     }
   });
 
-  it("finds a client by its new ID and by its old number, and a name from three letters", async () => {
-    const old = await client.createClient({ name: "Старий клієнт", legacyCode: "А-17/2" });
+  it("finds a client by its ID with letters or without, and a name from three letters", async () => {
+    const old = await client.createClient({ name: "Старий клієнт", code: "F7001" });
 
-    expect(ids((await search(String(clientCode))).clients)).toEqual([client.subscriberId]);
-    expect(ids((await search("А-17/2")).clients)).toEqual([old.id]);
+    expect(ids((await search(clientCode)).clients)).toEqual([client.subscriberId]);
+    expect(ids((await search("f7001")).clients)).toEqual([old.id]);
     const byName = await search("стар");
     expect(ids(byName.clients)).toEqual([old.id]);
     expect(byName.devices).toBeNull();
@@ -231,6 +231,7 @@ describe("the start page", () => {
       name: "Клієнт Альфи",
       programId: first.programId,
       tariffId: await createTariff(client, first),
+      code: "A1001",
     });
     const old = await client.create("/programs", { name: "Стара" });
     expect((await client.post(`/programs/${old}/deactivate`)).statusCode).toBe(204);

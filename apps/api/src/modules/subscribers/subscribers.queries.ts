@@ -4,6 +4,7 @@ import {
   normalizeName,
   normalizePhone,
   reverseDigits,
+  subscriberCodeOf,
   type DuplicateField,
   type DuplicateList,
   type DuplicatesQuery,
@@ -30,7 +31,6 @@ import { scopedPayer } from "./payers.repository.js";
 import { subscriberWhere } from "./subscribers.repository.js";
 
 export const COUNT_CAP = 10_000;
-const CODE_DIGITS = /^\d{5,15}$/;
 const PHONE_LIKE = /^[\d\s()+-]+$/;
 const MIN_PHONE_SEARCH = 4;
 export const MIN_NAME_SEARCH = 3;
@@ -42,6 +42,8 @@ const HISTORY_MAX = 100;
 const DUPLICATES_MAX = 5;
 
 type Where = Prisma.SubscriberWhereInput;
+// Prisma reads an empty OR as no condition at all, and a query that matches nothing must find nothing
+const NOTHING: Where = { id: { in: [] } };
 
 // In two steps on purpose: `id IN (...)` next to an OR reads the matching rows, a subquery there reads the table
 async function matchingContacts(db: DbOrTx, where: Prisma.ContactWhereInput): Promise<string[]> {
@@ -94,10 +96,10 @@ async function digitSearch(db: DbOrTx, text: string): Promise<Where> {
         ])
       : [[], []];
   const owners = [...phones, ...equipment];
+  const code = subscriberCodeOf(digits);
   const matches: Where[] = [
-    { legacyCode: text },
     { taxId: { startsWith: digits } },
-    ...(CODE_DIGITS.test(digits) ? [{ code: BigInt(digits) }] : []),
+    ...(code ? [{ code }] : []),
     ...(owners.length > 0 ? [{ id: { in: owners } }] : []),
   ];
   return { OR: matches };
@@ -107,8 +109,10 @@ async function searchWhere(db: DbOrTx, text: string): Promise<Where> {
   if (text.includes("@")) return { id: { in: await matchingContacts(db, { email: text.toLowerCase() }) } };
   if (PHONE_LIKE.test(text)) return digitSearch(db, text);
   const name = normalizeName(text);
+  const code = subscriberCodeOf(text);
   const byName: Where[] = name.length >= MIN_NAME_SEARCH ? [{ nameNorm: { contains: escapeLike(name) } }] : [];
-  return { OR: [{ legacyCode: text }, ...byName] };
+  const matches: Where[] = [...(code ? [{ code }] : []), ...byName];
+  return matches.length > 0 ? { OR: matches } : NOTHING;
 }
 
 async function filtersWhere(db: DbOrTx, query: SubscriberCountQuery, scope: RecordScope): Promise<Where> {
@@ -127,15 +131,16 @@ async function filtersWhere(db: DbOrTx, query: SubscriberCountQuery, scope: Reco
 }
 
 interface SortColumn {
-  column: "nameNorm" | "code" | "objectsActive" | "id";
-  parse: (value: string) => string | number | bigint;
+  column: "nameNorm" | "codeSort" | "objectsActive" | "id";
+  parse: (value: string) => string | number;
   read: (row: SubscriberPageRow) => string;
 }
 
 // uuidv7 orders by creation, so a sort by the date of registration needs no column of its own
 const SORTS: Record<SubscriberSort, SortColumn> = {
   name: { column: "nameNorm", parse: (value) => value, read: (row) => row.nameNorm },
-  code: { column: "code", parse: BigInt, read: (row) => String(row.code) },
+  // К1, К2 of D93: by the letters, then the number by its value
+  code: { column: "codeSort", parse: (value) => value, read: (row) => row.codeSort },
   objects: { column: "objectsActive", parse: Number, read: (row) => String(row.objectsActive) },
   createdAt: { column: "id", parse: (value) => value, read: (row) => row.id },
 };
@@ -160,7 +165,7 @@ function keysetWhere(query: SubscriberListQuery): Where {
 const PAGE_ROW = {
   id: true,
   code: true,
-  legacyCode: true,
+  codeSort: true,
   name: true,
   nameNorm: true,
   taxId: true,
@@ -182,8 +187,7 @@ type SubscriberPageRow = Prisma.SubscriberGetPayload<{ select: typeof PAGE_ROW }
 function toListItem(row: SubscriberPageRow): SubscriberListItem {
   return {
     id: row.id,
-    code: Number(row.code),
-    legacyCode: row.legacyCode,
+    code: row.code,
     name: row.name,
     taxId: row.taxId,
     type: row.type,
@@ -279,7 +283,6 @@ export async function getSubscriberCard(db: DbOrTx, id: string, scope: RecordSco
       id: true,
       version: true,
       code: true,
-      legacyCode: true,
       type: true,
       name: true,
       taxId: true,
@@ -302,12 +305,11 @@ export async function getSubscriberCard(db: DbOrTx, id: string, scope: RecordSco
     },
   });
   if (!row) return null;
-  const { code, discountKop, manager, program, createdAt, updatedAt, archivedAt, ...fields } = row;
+  const { discountKop, manager, program, createdAt, updatedAt, archivedAt, ...fields } = row;
   const [tariffHistory, contracts] = await Promise.all([readTariffHistory(db, id), readContractFacts(db, id)]);
   return {
     ...fields,
     ...contracts,
-    code: Number(code),
     discountKop: Number(discountKop),
     managerName: manager.fullName,
     programName: program.name,
@@ -324,9 +326,10 @@ export async function checkSubscriberCode(
   excludeId: string | undefined,
   scope: RecordScope,
 ): Promise<SubscriberCodeCheck> {
-  if (!CODE_DIGITS.test(code)) return { isValid: false, isFree: false, holder: null };
+  const typed = subscriberCodeOf(code);
+  if (!typed) return { isValid: false, isFree: false, holder: null };
   const holder = await db.subscriber.findUnique({
-    where: { code: BigInt(code) },
+    where: { code: typed },
     select: { id: true, name: true, managerId: true },
   });
   if (!holder || holder.id === excludeId) return { isValid: true, isFree: true, holder: null };
@@ -347,7 +350,7 @@ async function readDuplicates(
     take: DUPLICATES_MAX,
     select: { id: true, code: true, name: true },
   });
-  return rows.map((row) => ({ field, id: row.id, code: Number(row.code), name: row.name }));
+  return rows.map((row) => ({ field, ...row }));
 }
 
 // A form asks this as a person types, so a half-typed value simply finds nothing
@@ -362,7 +365,6 @@ export async function findDuplicates(db: DbOrTx, query: DuplicatesQuery, scope: 
     ["taxId", query.taxId ? { taxId: query.taxId } : null],
     ["phone", phoneOwners.length > 0 ? { id: { in: phoneOwners } } : null],
     ["crmUrl", query.crmUrl ? { crmUrl: query.crmUrl } : null],
-    ["legacyCode", query.legacyCode ? { legacyCode: query.legacyCode } : null],
   ];
   const found = await Promise.all(
     lookups.flatMap(([field, where]) => (where ? [readDuplicates(db, field, where, query, scope)] : [])),

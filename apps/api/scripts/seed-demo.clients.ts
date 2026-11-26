@@ -1,4 +1,11 @@
-import { addDays, deriveSubscriberStatus, firstOfNextMonth, normalizeName } from "@gps_crm/shared";
+import {
+  addDays,
+  deriveSubscriberStatus,
+  firstOfNextMonth,
+  normalizeName,
+  seriesCode,
+  subscriberCodeSortKey,
+} from "@gps_crm/shared";
 import { contactRow, linkPayer, payerRow } from "./seed-demo.contacts.ts";
 import { addContract, viewFirstFile } from "./seed-demo.contracts.ts";
 import { CLIENTS, type ClientPlan } from "./seed-demo.data.ts";
@@ -29,11 +36,16 @@ import {
 } from "./seed-demo.objects.ts";
 import { takeTariff, type Named, type References, type TariffRef } from "./seed-demo.references.ts";
 
-// Clients with their contacts, payers and contracts, then their objects; the changes of the story come after all of them
-const SERIES = {
-  individuals: { name: "Фізособи", from: 10_000, to: 49_999, types: ["B2C"] },
-  companies: { name: "Юрособи", from: 50_000, to: 99_999, types: ["B2B", "B2G"] },
-};
+// Clients with their contacts, payers and contracts, then their objects; the changes of the story come after all of them.
+// К2 of D93: the series the client asked for, by program and type.
+const SERIES = [
+  { name: "Unitrack фізособи", program: "Unitrack", prefix: "U", from: 10_001, to: 49_999, types: ["B2C"] },
+  { name: "Unitrack юрособи", program: "Unitrack", prefix: "U", from: 50_001, to: 99_999, types: ["B2B", "B2G"] },
+  { name: "Forguard фізособи", program: "Forguard", prefix: "F", from: 70_001, to: 89_999, types: ["B2C"] },
+  { name: "Forguard юрособи", program: "Forguard", prefix: "F", from: 90_001, to: 99_999, types: ["B2B", "B2G"] },
+  { name: "Ruhavik", program: "Ruhavik", prefix: "R", from: 1_001, to: 9_999, types: ["B2C", "B2B", "B2G"] },
+] as const;
+type Series = (typeof SERIES)[number];
 
 interface Client extends ClientRef {
   row: Row;
@@ -47,19 +59,24 @@ interface Client extends ClientRef {
   tariffPeriod: Row;
 }
 
-function seriesOf(type: ClientPlan["type"]) {
-  return type === "B2C" ? SERIES.individuals : SERIES.companies;
+function seriesOf(refs: References, plan: ClientPlan): Series {
+  const programId = refs.tariff(plan.tariff).programId;
+  const holds = (series: Series) => (series.types as readonly string[]).includes(plan.type);
+  return must(
+    SERIES.find((series) => refs.program(series.program) === programId && holds(series)),
+    `series of ${plan.name}`,
+  );
 }
 
 function subscriberRow(
   demo: Demo,
   plan: ClientPlan,
-  fields: { code: number; taxId: string | null; managerId: string; since: string; tariff: TariffRef; moment: Moment },
+  fields: { code: string; taxId: string | null; managerId: string; since: string; tariff: TariffRef; moment: Moment },
 ): Row {
   return demo.rows.add("subscribers", {
     id: demo.ids(),
     code: fields.code,
-    legacy_code: plan.legacyCode ?? null,
+    code_sort: subscriberCodeSortKey(fields.code),
     type: plan.type,
     name: plan.name,
     name_norm: normalizeName(plan.name),
@@ -87,7 +104,13 @@ function taxIdOf(plan: ClientPlan, n: number): string | null {
 }
 
 // «Новий клієнт»: the client, its primary contact and its own payer in one request (subscribers.service.ts)
-function createClient(demo: Demo, refs: References, plan: ClientPlan, n: number, code: number): Client {
+interface IssuedCode {
+  code: string;
+  seriesName: string | null;
+}
+
+function createClient(demo: Demo, refs: References, plan: ClientPlan, n: number, issued: IssuedCode): Client {
+  const { code, seriesName } = issued;
   const manager = must(demo.managers[n % demo.managers.length], "manager");
   const moment = demo.timeline.next();
   const since = addDays(demo.today, -plan.sinceAgo);
@@ -109,7 +132,6 @@ function createClient(demo: Demo, refs: References, plan: ClientPlan, n: number,
   const primary = contactRow(demo, id, plan, 0, n * 10, at);
   const payer = payerRow(demo, plan, taxId, text(primary, "phone"), n, at);
   linkPayer(demo, text(payer, "id"), id, at);
-  const series = seriesOf(plan.type);
   demo.journal.record(
     manager.id,
     [
@@ -121,7 +143,7 @@ function createClient(demo: Demo, refs: References, plan: ClientPlan, n: number,
         details: {
           label: plan.name,
           code,
-          series: series.name,
+          ...(seriesName ? { series: seriesName } : {}),
           manager: manager.fullName,
           tariff: tariff.label,
           validFrom: since,
@@ -332,31 +354,42 @@ function rollup(clients: Client[]): void {
   }
 }
 
-// The two starting series of the migration (D35), each with its next number past the demo's clients
-function addSeries(demo: Demo, next: Map<string, number>): void {
-  for (const series of Object.values(SERIES)) {
+// Each series with its next number past the demo's clients
+function addSeries(demo: Demo, refs: References, next: Map<string, number>): void {
+  for (const series of SERIES) {
     const id = demo.ids();
+    const programId = refs.program(series.program);
     demo.rows.add("subscriber_id_series", {
       id,
       name: series.name,
       name_norm: normalizeName(series.name),
+      program_id: programId,
+      prefix: series.prefix,
       range_from: series.from,
       range_to: series.to,
       next_number: must(next.get(series.name), series.name),
     });
-    for (const type of series.types) demo.rows.add("subscriber_id_series_types", { type, series_id: id });
+    for (const type of series.types) {
+      demo.rows.add("subscriber_id_series_types", { program_id: programId, type, series_id: id });
+    }
   }
 }
 
+// An old client keeps the ID it had (К1), a new one takes the next number of its series (К2)
+function issueCode(refs: References, plan: ClientPlan, next: Map<string, number>): IssuedCode {
+  if (plan.oldCode) return { code: plan.oldCode, seriesName: null };
+  const series = seriesOf(refs, plan);
+  const number = must(next.get(series.name), series.name);
+  next.set(series.name, number + 1);
+  return { code: seriesCode(series.prefix, number), seriesName: series.name };
+}
+
 export function addClients(demo: Demo, refs: References, eq: Equipment): void {
-  const next = new Map(Object.values(SERIES).map((series) => [series.name, series.from]));
+  const next = new Map<string, number>(SERIES.map((series) => [series.name, series.from]));
   const byName = new Map<string, Client>();
   const objects = { n: 0 };
   CLIENTS.forEach((plan, i) => {
-    const series = seriesOf(plan.type);
-    const code = must(next.get(series.name), series.name);
-    next.set(series.name, code + 1);
-    const client = createClient(demo, refs, plan, i + 1, code);
+    const client = createClient(demo, refs, plan, i + 1, issueCode(refs, plan, next));
     byName.set(plan.name, client);
     addContacts(demo, client, i + 1);
     for (const contract of plan.contracts ?? []) {
@@ -375,7 +408,7 @@ export function addClients(demo: Demo, refs: References, eq: Equipment): void {
       archiveClient(demo, client);
     }
   });
-  addSeries(demo, next);
+  addSeries(demo, refs, next);
   const clients = [...byName.values()];
   demo.later(() =>
     viewFirstFile(

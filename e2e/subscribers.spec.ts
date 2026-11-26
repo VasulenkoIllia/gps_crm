@@ -25,7 +25,9 @@ const PERSON = "Петренко Петро Петрович";
 const COMPANY = "Компанія 1";
 const SECOND_COMPANY = "Компанія 2";
 const STATE_CLIENT = "Держустанова 1";
-const OLD_CODE = "OLD-77";
+// К1, К2 of D93: an old client keeps the ID it had, a new one gets the letters and the next number of its series
+const OLD_CODE = "5077";
+const PERSON_CODE = /^U1\d{4}$/;
 const EDRPOU = "12345678";
 const FREE_CODE = "60000";
 const CONTRACT = "Д-1/2026";
@@ -53,54 +55,25 @@ async function searchList(page: Page, text: string): Promise<void> {
 test.describe.serial("the clients", () => {
   test.use({ storageState: ADMIN_SESSION_FILE });
 
-  let companyCode = 0;
-
-  test("the series of ID are set on their own screen, and a type moves over with a warning", async ({ page }) => {
-    await page.goto("/id-series");
-    await expect(page.getByRole("row", { name: /Фізособи/ })).toContainText("10000");
-    await page.getByRole("button", { name: "Нова серія" }).click();
-    const form = page.getByRole("dialog");
-    await form.getByLabel("Назва").fill("Держзамовники");
-    await pick(page, "Типи клієнтів", STATE_TYPE);
-    await expect(form.getByText("перейде із серії «Юрособи»", { exact: false })).toBeVisible();
-    await form.getByLabel("Від").fill("100000");
-    await form.getByLabel("До").fill("199999");
-    await form.getByLabel("Наступний номер").fill("100000");
-    await save(page);
-    await expect(page.getByRole("row", { name: /Держзамовники/ })).toContainText(STATE_TYPE);
-    await expect(page.getByRole("row", { name: /Юрособи/ })).not.toContainText(STATE_TYPE);
-
-    await page.getByRole("button", { name: "Нова серія" }).click();
-    await form.getByLabel("Назва").fill("Перетин");
-    await form.getByLabel("Від").fill("15000");
-    await form.getByLabel("До").fill("16000");
-    await form.getByLabel("Наступний номер").fill("15000");
-    await pressInForm(page, "Зберегти");
-    await expect(form.getByText("перетинається", { exact: false }).first()).toBeVisible();
-    await form.getByRole("button", { name: "Скасувати" }).click();
-    await page
-      .getByRole("dialog", { name: "Закрити без збереження?" })
-      .getByRole("button", { name: "Закрити", exact: true })
-      .click();
-  });
+  // The series of «Програма А» come from references.spec.ts, and the clients there and before took the first numbers
+  let personCode = "";
 
   test("a person, a company and a state client take their ID from their own series", async ({ page }) => {
     const validFrom = shownDate(todayKyiv());
-    const personCode = await createClient(page, { name: PERSON, program: PROGRAM, tariff: TARIFF, validFrom });
-    expect(personCode).toBeGreaterThanOrEqual(10_000);
-    expect(personCode).toBeLessThanOrEqual(49_999);
+    personCode = await createClient(page, { name: PERSON, program: PROGRAM, tariff: TARIFF, validFrom });
+    expect(personCode).toMatch(PERSON_CODE);
 
-    companyCode = await createClient(page, {
+    // К1: an old client, its ID typed over the offer of the series
+    const companyCode = await createClient(page, {
       name: COMPANY,
       type: COMPANY_TYPE,
       taxId: EDRPOU,
-      legacyCode: OLD_CODE,
+      code: OLD_CODE,
       program: PROGRAM,
       tariff: TARIFF,
       phone: "+380502223344",
     });
-    expect(companyCode).toBeGreaterThanOrEqual(50_000);
-    expect(companyCode).toBeLessThanOrEqual(99_999);
+    expect(companyCode).toBe(OLD_CODE);
 
     // К7 (D93): a new client may be put on its tariff from any day ahead, not only the first of the next month
     const stateFrom = shownDate(addDays(firstOfNextMonth(todayKyiv()), 14));
@@ -113,13 +86,13 @@ test.describe.serial("the clients", () => {
       validFrom: stateFrom,
       phone: "+380503334455",
     });
-    expect(stateCode).toBe(100_000);
+    expect(stateCode).toBe("100000");
     await searchList(page, STATE_CLIENT);
     await expect(page.getByRole("row", { name: new RegExp(STATE_CLIENT) })).toContainText(`з ${stateFrom}`);
   });
 
-  test("a client is found by the new ID and by the old number", async ({ page }) => {
-    await searchList(page, String(companyCode));
+  test("a client is found by its ID, with letters typed small or without letters", async ({ page }) => {
+    await searchList(page, OLD_CODE);
     await expect(page.getByRole("row", { name: new RegExp(COMPANY) })).toBeVisible();
     await expect(page.getByRole("row", { name: new RegExp(PERSON) })).toHaveCount(0);
     // The day a client came in, right after its name
@@ -127,9 +100,9 @@ test.describe.serial("the clients", () => {
     const companyRow = page.getByRole("row", { name: new RegExp(COMPANY) });
     await expect(companyRow.getByRole("cell").nth(1)).toContainText(shownDate(todayKyiv()));
 
-    await searchList(page, OLD_CODE);
-    await expect(page.getByRole("row", { name: new RegExp(COMPANY) })).toBeVisible();
-    await expect(page.getByRole("row", { name: new RegExp(PERSON) })).toHaveCount(0);
+    await searchList(page, personCode.toLowerCase());
+    await expect(page.getByRole("row", { name: new RegExp(PERSON) })).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(COMPANY) })).toHaveCount(0);
     await expect(page.getByText("Клієнтів: 1")).toBeVisible();
   });
 
@@ -161,7 +134,6 @@ test.describe.serial("the clients", () => {
       "Знижка",
       "Відстрочка оплати, днів",
       "Посилання на CRM",
-      "Старий номер",
       "Примітка",
     ]);
     await form.getByRole("button", { name: "Скасувати" }).click();
@@ -172,7 +144,7 @@ test.describe.serial("the clients", () => {
     await openCard(page, COMPANY);
     await cardAction(page, COMPANY, "Змінити ID");
     const form = page.getByRole("dialog");
-    await form.getByLabel("Новий ID").fill("10000");
+    await form.getByLabel("Новий ID").fill(personCode);
     await expect(form.getByText("ID уже використовує клієнт", { exact: false })).toBeVisible();
 
     await form.getByLabel("Новий ID").fill(FREE_CODE);
@@ -185,7 +157,7 @@ test.describe.serial("the clients", () => {
       .getByRole("row", { name: /Зміна ID клієнта/ })
       .getByRole("button")
       .click();
-    await expect(page.getByRole("dialog").getByText(`Було: ${companyCode}`)).toBeVisible();
+    await expect(page.getByRole("dialog").getByText(`Було: ${OLD_CODE}`)).toBeVisible();
     await expect(page.getByRole("dialog").getByText(`Стало: ${FREE_CODE}`)).toBeVisible();
 
     await page.goto("/activity?action=subscriber.code_changed");

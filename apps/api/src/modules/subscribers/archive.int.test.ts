@@ -263,7 +263,7 @@ describe("the archive of a client", () => {
 
   describe("deletion", () => {
     it("removes a client made by mistake with all that came with it, and frees the ID", async () => {
-      const { id, code } = await client.createClient({ legacyCode: "S-1" });
+      const { id, code } = await client.createClient({ code: "F7001" });
 
       expect((await client.call("DELETE", `/subscribers/${id}`)).statusCode).toBe(204);
 
@@ -271,8 +271,8 @@ describe("the archive of a client", () => {
       expect(await owner.contact.count()).toBe(0);
       expect(await owner.payer.count()).toBe(0);
       expect(await owner.subscriberTariffPeriod.count()).toBe(0);
-      const other = await client.createClient({ legacyCode: "S-1" });
-      const reused = await client.call("PATCH", `/subscribers/${other.id}/code`, { code: String(code), version: 1 });
+      const other = await client.createClient();
+      const reused = await client.call("PATCH", `/subscribers/${other.id}/code`, { code, version: 1 });
       expect(reused.statusCode).toBe(204);
     });
 

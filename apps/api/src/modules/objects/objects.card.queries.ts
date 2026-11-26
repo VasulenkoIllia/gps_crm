@@ -192,7 +192,7 @@ export async function getObjectCard(db: DbOrTx, id: string, scope: RecordScope):
     version: row.version,
     name: row.name,
     subscriberId: row.subscriberId,
-    subscriberCode: Number(subscriber.code),
+    subscriberCode: subscriber.code,
     subscriberName: subscriber.name,
     status: row.status,
     statusFrom: fromDbDate(statusFrom),

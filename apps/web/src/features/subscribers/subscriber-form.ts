@@ -4,7 +4,10 @@ import {
   isTariffDateAllowed,
   periodAfter,
   periodOn,
+  seriesCode,
   todayKyiv,
+  type IdSeries,
+  type SubscriberType,
   type Tariff,
   type TariffVersion,
 } from "@gps_crm/shared";
@@ -17,6 +20,23 @@ import { fetchManagers, MANAGERS_KEY } from "./subscribers.api";
 // П25: the name of a tariff repeats, so what tells two apart has to be in the list itself (D54)
 export function tariffLabel({ name, serverName, billingModel, priceKop }: Tariff): string {
   return `${name}, ${serverName}, ${BILLING_MODELS[billingModel].toLowerCase()}, ${formatMoney(priceKop)}`;
+}
+
+export interface CodeOffer {
+  code: string;
+  seriesName: string;
+}
+
+// К2, К10 of D93: the ID the series of the program and the type gives next; none without a series or with one used up
+export function offeredCode(
+  series: IdSeries[],
+  programId: string | undefined,
+  type: SubscriberType | undefined,
+): CodeOffer | null {
+  if (!programId || !type) return null;
+  const held = series.find((one) => one.programId === programId && one.types.includes(type));
+  if (!held || held.numbersLeft <= 0) return null;
+  return { code: seriesCode(held.prefix, held.nextNumber), seriesName: held.name };
 }
 
 // П25: the newest version may not have begun yet, so a card shows the one in force and the planned one apart

@@ -35,7 +35,7 @@ export interface SearchSection {
 
 const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ") || null;
 // The name first, the ID after it, everywhere a client is named (manual test 05.11.2026)
-const clientText = (name: string, code: number) => `${name}, ID ${code}`;
+const clientText = (name: string, code: string) => `${name}, ID ${code}`;
 
 // search-exports.md П3: each line leads to the card of its record. A tracker and a SIM have no page of their own: the
 // line opens the object they stand on, or the stock list found by the number.
@@ -44,7 +44,7 @@ const LINES = {
     key: row.id,
     to: `/subscribers/${row.id}`,
     title: clientText(row.name, row.code),
-    meta: join(row.legacyCode && `старий номер ${row.legacyCode}`, row.taxId),
+    meta: row.taxId,
     isArchived: row.isArchived,
   }),
   contacts: (row: ContactHit): SearchLine => ({

@@ -66,7 +66,7 @@ export async function searchContacts(
     items: rows.slice(0, SEARCH_GROUP_SIZE).map(({ subscriber, archivedAt, ...row }) => ({
       ...row,
       subscriberId: subscriber.id,
-      subscriberCode: Number(subscriber.code),
+      subscriberCode: subscriber.code,
       subscriberName: subscriber.name,
       isArchived: archivedAt !== null,
     })),

@@ -49,7 +49,8 @@ export interface ClientPlan {
   graceDays?: number;
   discountKop?: number;
   note?: string;
-  legacyCode?: string;
+  // К1 of D93: a client the company had before the CRM keeps its ID, typed by hand
+  oldCode?: string;
   pastTariff?: { key: string; ago: number };
   plannedTariff?: string;
   // Also paid for by the payer of the client named here (К6: one payer pays for several clients)
@@ -67,7 +68,7 @@ export const CLIENTS: ClientPlan[] = [
     sinceAgo: 820,
     payment: "invoice",
     graceDays: 10,
-    legacyCode: "A-0142",
+    oldCode: "5142",
     note: "Сезонні роботи з квітня по листопад",
     contacts: [
       { name: "Коваленко Віктор Іванович", position: "Директор", channel: "telegram" },
@@ -89,7 +90,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "u1ProY",
     sinceAgo: 640,
     payment: "vchasno",
-    legacyCode: "A-0217",
+    oldCode: "5217",
     contacts: [
       { name: "Марченко Олег Сергійович", position: "Диспетчер", channel: "viber" },
       { name: "Лисенко Наталія Іванівна", position: "Бухгалтер", channel: "email", isBillingOnly: true },
@@ -316,7 +317,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "fgBaseM",
     sinceAgo: 260,
     payment: "iban",
-    legacyCode: "Ф-0881",
+    oldCode: "F7081",
     contacts: [{ name: "Ткаченко Дмитро Сергійович", channel: "viber" }],
     objects: [
       { vehicle: "VW Passat", model: 0 },

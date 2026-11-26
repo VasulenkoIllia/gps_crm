@@ -6,6 +6,7 @@ import {
   encodeListCursor,
   isContractExpiring,
   normalizeName,
+  subscriberCodeOf,
   type Contract,
   type ContractList,
   type ContractListQuery,
@@ -27,7 +28,6 @@ import { subscriberWhere } from "./subscribers.repository.js";
 const PARTY_MATCHES_MAX = 500;
 const CONTRACTS_OF_CLIENT_MAX = 500;
 const DIGITS_ONLY = /^\d+$/;
-const CODE_DIGITS = /^\d{5,15}$/;
 
 type Where = Prisma.ContractWhereInput;
 
@@ -56,7 +56,7 @@ function toContract(row: RawRow, fileName: string | null, today: string): Contra
     id: row.id,
     version: row.version,
     number: row.number,
-    subscriber: { ...row.subscriber, code: Number(row.subscriber.code) },
+    subscriber: row.subscriber,
     payer: row.payer,
     ...dates,
     note: row.note,
@@ -87,9 +87,9 @@ async function searchWhere(db: DbOrTx, text: string, scope: RecordScope): Promis
   const like = escapeLike(norm);
   const isDigits = DIGITS_ONLY.test(text);
   const isLong = norm.length >= MIN_NAME_SEARCH;
+  const code = subscriberCodeOf(text);
   const clientWhere: Prisma.SubscriberWhereInput[] = [
-    { legacyCode: text },
-    ...(CODE_DIGITS.test(text) ? [{ code: BigInt(text) }] : []),
+    ...(code ? [{ code }] : []),
     ...(isLong ? [{ nameNorm: { contains: like } }] : []),
   ];
   const payerWhere: Prisma.PayerWhereInput[] = [
@@ -98,11 +98,14 @@ async function searchWhere(db: DbOrTx, text: string, scope: RecordScope): Promis
   ];
   const [clients, payers] = await Promise.all([
     // Live ones, as the search indexes are, and this person's: others would use up the limit of matches
-    db.subscriber.findMany({
-      where: { ...subscriberWhere(scope), archivedAt: null, OR: clientWhere },
-      take: PARTY_MATCHES_MAX,
-      select: { id: true },
-    }),
+    // Prisma reads an empty OR as no condition at all: a short query that is no ID looks for no client
+    clientWhere.length === 0
+      ? []
+      : db.subscriber.findMany({
+          where: { ...subscriberWhere(scope), archivedAt: null, OR: clientWhere },
+          take: PARTY_MATCHES_MAX,
+          select: { id: true },
+        }),
     db.payer.findMany({
       where: { ...scopedPayer(scope), archivedAt: null, OR: payerWhere },
       take: PARTY_MATCHES_MAX,

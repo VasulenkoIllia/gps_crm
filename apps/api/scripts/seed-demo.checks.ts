@@ -67,11 +67,10 @@ const CHECKS: { what: string; sql: string }[] = [
                   WHERE i.valid_to IS NULL AND d.current_sim_id IS DISTINCT FROM i.sim_id) AS wrong`,
   },
   {
-    what: "a client's number is outside the series of its type, or the series would hand it out again (D35)",
+    what: "a series would hand out again the ID a client has (D35, К2 of D93)",
     sql: `SELECT count(*) AS wrong FROM subscribers s
-          WHERE NOT EXISTS (SELECT 1 FROM subscriber_id_series r JOIN subscriber_id_series_types t ON t.series_id = r.id
-                            WHERE t.type = s.type AND s.code BETWEEN r.range_from AND r.range_to
-                              AND r.next_number > s.code)`,
+          JOIN subscriber_id_series r ON regexp_replace(s.code, '[0-9]+$', '') = r.prefix
+          WHERE substring(s.code from '[0-9]+$')::bigint BETWEEN r.next_number AND r.range_to`,
   },
   {
     what: "a line of the demo's journal is dated later than now",

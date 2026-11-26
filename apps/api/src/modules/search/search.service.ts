@@ -58,8 +58,8 @@ async function groupOf<T, H>(
 }
 
 function clientHit(row: SubscriberListItem): ClientHit {
-  const { id, code, legacyCode, name, taxId, isArchived } = row;
-  return { id, code, legacyCode, name, taxId, isArchived };
+  const { id, code, name, taxId, isArchived } = row;
+  return { id, code, name, taxId, isArchived };
 }
 
 function objectHit(row: ObjectListItem): ObjectHit {
