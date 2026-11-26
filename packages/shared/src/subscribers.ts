@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { firstContactSchema, optionalCrmUrlSchema } from "./contacts.ts";
-import { businessDateSchema, firstOfNextMonth, todayKyiv } from "./dates.ts";
+import { businessDateSchema } from "./dates.ts";
 import { CODE_SORT_FORMAT, SUBSCRIBER_TYPE_KEYS, subscriberCodeSchema, type SubscriberType } from "./id-series.ts";
 import { listCursorSchema, decodeListCursor } from "./list-cursor.ts";
 import { MONEY_MAX_KOP, parseMoneyToKop } from "./money.ts";
@@ -19,7 +19,6 @@ const NAME_TEXT = "Вкажіть назву компанії або ПІБ";
 const TAX_ID_REQUIRED = "Вкажіть ЄДРПОУ або ІПН";
 const GRACE_TEXT = "Вкажіть відстрочку в днях: 0 для передплати";
 const DISCOUNT_TEXT = "Знижка не може бути від'ємною";
-const TARIFF_DATE_TEXT = "Оберіть минулу дату, сьогодні або 1-ше число наступного місяця";
 const TARIFF_REQUIRED = "Оберіть тариф";
 const MANAGER_REQUIRED = "Оберіть менеджера";
 const PROGRAM_TEXT = "Оберіть програму";
@@ -85,14 +84,9 @@ export function paymentFormat(graceDays: number): string {
   return graceDays === 0 ? "Передплата" : `Відстрочка ${daysText(graceDays)}`;
 }
 
-export function isTariffDateAllowed(date: string, today: string): boolean {
-  return date <= today || date === firstOfNextMonth(today);
-}
-
-export const tariffValidFromSchema = businessDateSchema.refine(
-  (date) => isTariffDateAllowed(date, todayKyiv()),
-  TARIFF_DATE_TEXT,
-);
+// D93, К7 (owner, 26.11.2026): one rule for every date of a tariff, of a new client, a change and an object's own: any
+// day, ahead too. A version ahead replaces the one planned before it (`planVersion`)
+export const tariffValidFromSchema = businessDateSchema;
 
 // The field of a form: text, as every sum here, and 0 is a real answer («без знижки»)
 export const discountTextSchema = z.string({ error: DISCOUNT_TEXT }).refine((text) => {

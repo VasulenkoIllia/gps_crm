@@ -4,7 +4,6 @@ import {
   deriveSubscriberStatus,
   subscriberStatusMeta,
   discountTextSchema,
-  isTariffDateAllowed,
   paymentFormat,
   subscriberCreateSchema,
   subscriberListQuerySchema,
@@ -81,16 +80,6 @@ describe("payment format", () => {
   });
 });
 
-describe("date of a tariff", () => {
-  it("allows the past, today and the first of the next month, and nothing else ahead", () => {
-    expect(isTariffDateAllowed("2026-01-15", "2026-11-10")).toBe(true);
-    expect(isTariffDateAllowed("2026-11-10", "2026-11-10")).toBe(true);
-    expect(isTariffDateAllowed("2026-12-01", "2026-11-10")).toBe(true);
-    expect(isTariffDateAllowed("2026-11-11", "2026-11-10")).toBe(false);
-    expect(isTariffDateAllowed("2027-01-01", "2026-11-10")).toBe(false);
-  });
-});
-
 describe("the form of a client", () => {
   it("takes a person with a phone and a way to send details", () => {
     expect(problemsOf({})).toEqual({});
@@ -137,7 +126,7 @@ describe("the form of a client", () => {
     expect(subscriberCreateSchema.parse(form({ contact: { ...contact, crmUrl: "" } })).contact.crmUrl).toBeNull();
   });
 
-  // К7 (D93): a new client may be put on its tariff from any day ahead; a change keeps the rule (tariff-periods)
+  // К7 (D93): a new client may be put on its tariff from any day ahead, as a change since 26.11.2026 (tariff-periods)
   it("takes any day ahead for the first tariff, within the years a date may have", () => {
     expect(problemsOf({ tariffValidFrom: addDays(firstOfNextMonth(today), 14) })).toEqual({});
     expect(problemsOf({ tariffValidFrom: "2099-12-31" })).toEqual({});

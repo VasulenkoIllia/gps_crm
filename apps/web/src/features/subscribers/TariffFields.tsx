@@ -3,7 +3,7 @@ import { Form } from "antd";
 import { useMemo } from "react";
 import { DateInput, DictSelect } from "../../ui";
 import { useReferenceOptions } from "../references/references.api";
-import { isTariffDateRefused, tariffOptionsOf } from "./subscriber-form";
+import { tariffOptionsOf } from "./subscriber-form";
 
 interface TariffFieldsProps {
   open: boolean;
@@ -13,8 +13,8 @@ interface TariffFieldsProps {
 
 interface TariffDateFieldProps {
   dateName: string;
-  // The first tariff of a new client is from today and may begin on any day (D89, К7 of D93); a change of it is
-  // from the next month, with no day ahead but the first of it
+  // The first tariff of a new client is from today, a change of it from the next month; any day fits both (D89; К7 of
+  // D93, the same rule since 26.11.2026)
   isFirst?: boolean;
 }
 
@@ -68,7 +68,8 @@ export function TariffDateField({ dateName, isFirst = false }: TariffDateFieldPr
       initialValue={isFirst ? todayKyiv() : firstOfNextMonth(todayKyiv())}
       rules={[{ required: true, message: "Оберіть дату" }]}
     >
-      <DateInput className="form-control-wide" disabledDate={isFirst ? undefined : isTariffDateRefused} />
+      {/* D93, К7: any day, ahead too, the same for a new client, a change and an object */}
+      <DateInput className="form-control-wide" />
     </Form.Item>
   );
 }

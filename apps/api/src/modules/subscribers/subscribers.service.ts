@@ -1,7 +1,6 @@
 import {
   dateText,
   firstPayerOf,
-  isTariffDateAllowed,
   planVersion,
   seriesCode,
   todayKyiv,
@@ -296,8 +295,8 @@ export async function changeSubscriberCode(
     });
 }
 
-// П25, П27. A past version stays as it was: a new one goes on top of what has not begun yet, or replaces the one of the
-// same date. That one, and one that never began, closes on its own start: an empty period that overlaps nothing.
+// П25, П27. A past version stays as it was. A new one replaces the one of the same date and every one that has not begun
+// (one change is planned at a time, К7 of D93); those close on their own start: an empty period that overlaps nothing.
 async function rewritePeriods(tx: DbOrTx, subscriberId: string, validFrom: string, today: string): Promise<void> {
   const periods = await repo.findTariffPeriods(tx, subscriberId);
   const { blockedBy, closings } = planVersion(periods, validFrom, today);
@@ -324,8 +323,6 @@ export async function changeSubscriberTariff(
   const today = todayKyiv();
   await deps.db.$transaction(async (tx) => {
     const before = await requireLiveSubscriber(tx, id, scope);
-    // The schema has checked it too, against the moment the request was parsed
-    if (!isTariffDateAllowed(input.validFrom, today)) throw new AppError(400, "validation_failed", "Некоректна дата");
     const tariff = await selectTariff(tx, input.programId, input.tariffId);
     const actorId = actorIdOf(context);
     await rewritePeriods(tx, id, input.validFrom, today);

@@ -63,14 +63,14 @@ describe("objectCreateSchema", () => {
     expect(objectCreateSchema.safeParse({ ...form, installedOn: earlier }).success).toBe(false);
   });
 
-  it("refuses a date ahead for a status, and allows the next month for an own tariff", () => {
+  it("refuses a date ahead for a status, and allows any day ahead for an own tariff", () => {
     const next = firstOfNextMonth(TODAY);
     expect(objectCreateSchema.safeParse({ ...form, statusFrom: next }).success).toBe(false);
     const ownTariff = { programId: SOME_ID, tariffId: SOME_ID, validFrom: next };
     expect(objectCreateSchema.safeParse({ ...form, ownTariff }).success).toBe(true);
-    // К7 (D93) opened every day ahead to the first tariff of a new client only
+    // D93, К7 (owner, 26.11.2026): every date of a tariff goes by one rule, any day ahead
     const later = { ...ownTariff, validFrom: addDays(next, 1) };
-    expect(objectCreateSchema.safeParse({ ...form, ownTariff: later }).success).toBe(false);
+    expect(objectCreateSchema.safeParse({ ...form, ownTariff: later }).success).toBe(true);
   });
 });
 

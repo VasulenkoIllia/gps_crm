@@ -1,7 +1,6 @@
-import { firstOfNextMonth, todayKyiv, type IdSeries, type Tariff } from "@gps_crm/shared";
-import dayjs from "dayjs";
+import { type IdSeries, type Tariff } from "@gps_crm/shared";
 import { describe, expect, it } from "vitest";
-import { isTariffDateRefused, offeredCode, tariffLabel, tariffOptionsOf, tariffVersionsOf } from "./subscriber-form";
+import { offeredCode, tariffLabel, tariffOptionsOf, tariffVersionsOf } from "./subscriber-form";
 
 const tariff = (id: string, programId: string): Tariff => ({
   id,
@@ -38,14 +37,6 @@ describe("tariffOptionsOf", () => {
   it("offers nothing before a program is chosen", () => {
     expect(tariffOptionsOf(tariffs, undefined)).toEqual([]);
     expect(tariffOptionsOf(undefined, "first")).toEqual([]);
-  });
-});
-
-describe("isTariffDateRefused", () => {
-  it("takes the first of next month and refuses the day after it", () => {
-    const allowed = firstOfNextMonth(todayKyiv());
-    expect(isTariffDateRefused(dayjs(allowed))).toBe(false);
-    expect(isTariffDateRefused(dayjs(allowed).add(1, "day"))).toBe(true);
   });
 });
 

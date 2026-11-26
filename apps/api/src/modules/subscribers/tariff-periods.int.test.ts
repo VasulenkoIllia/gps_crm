@@ -56,19 +56,47 @@ describe("the tariff of a client", () => {
     expect(await client.card(id)).toMatchObject({ version: 1 });
   });
 
-  it("takes the first of the next month and refuses any other day ahead", async () => {
+  // D93, К7 (owner, 26.11.2026): any day ahead for a change too, and a later change replaces the planned one
+  it("takes any day ahead and replaces a planned change with a later one", async () => {
     const { id } = await client.createClient({ tariffValidFrom: LAST_MONTH });
+    const third = await createTariff(client, client.place, { name: "Тариф 3" });
+    const later = addDays(NEXT_FIRST, 14);
 
     expect((await change(id, NEXT_FIRST)).statusCode).toBe(204);
-    const refused = await change(id, addDays(NEXT_FIRST, 1));
+    expect((await change(id, later, third)).statusCode).toBe(204);
 
-    expect(refused.statusCode).toBe(400);
-    expect(refused.json()).toMatchObject({
-      fieldErrors: { validFrom: "Оберіть минулу дату, сьогодні або 1-ше число наступного місяця" },
-    });
+    expect(await periods(id)).toEqual([
+      expect.objectContaining({ tariffId: third, validFrom: later, validTo: null }),
+      expect.objectContaining({ tariffId: client.tariffId, validFrom: LAST_MONTH, validTo: later }),
+    ]);
+    expect(await client.card(id)).toMatchObject({ tariffId: third });
   });
 
-  // К7 (D93): the first tariff of a new client may begin on any day ahead; a change of it keeps its own rule
+  // D91 after a replacement: the tariff in force, put back over a planned one, keeps the day it took over
+  it("keeps the day of the tariff in force when a planned change goes back to it", async () => {
+    const { id } = await client.createClient({ tariffValidFrom: LAST_MONTH });
+    await change(id, NEXT_FIRST);
+
+    expect((await change(id, addDays(NEXT_FIRST, 14), client.tariffId)).statusCode).toBe(204);
+
+    const rows = items<SubscriberListItem>(await client.call("GET", "/subscribers"));
+    expect(rows.find((row) => row.id === id)).toMatchObject({ tariffFrom: LAST_MONTH });
+  });
+
+  it("replaces the only, planned, first tariff of a new client with a later one", async () => {
+    const { id } = await client.createClient({ tariffValidFrom: NEXT_FIRST });
+    const later = addDays(NEXT_FIRST, 20);
+
+    expect((await change(id, later)).statusCode).toBe(204);
+
+    expect(await periods(id)).toEqual([
+      expect.objectContaining({ tariffId: otherTariff, validFrom: later, validTo: null }),
+    ]);
+    const rows = items<SubscriberListItem>(await client.call("GET", "/subscribers"));
+    expect(rows.find((row) => row.id === id)).toMatchObject({ tariffFrom: later });
+  });
+
+  // К7 (D93): the first tariff of a new client may begin on any day ahead
   it("puts a new client on its tariff from any day ahead", async () => {
     const later = addDays(NEXT_FIRST, 14);
 

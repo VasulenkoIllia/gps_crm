@@ -1,4 +1,4 @@
-import { dateText, type ObjectListItem, type SubscriberCard, type SubscriberListItem } from "@gps_crm/shared";
+import { addDays, dateText, type ObjectListItem, type SubscriberCard, type SubscriberListItem } from "@gps_crm/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DbClient } from "../../core/db/client.js";
 import { connectTestAppDatabase, connectTestDatabase } from "../../core/db/test-database.js";
@@ -266,6 +266,31 @@ describe("the history of an object", () => {
 
       const { terms } = await client.history(id);
       expect(terms).toMatchObject([{ validFrom: TODAY, validTo: null, ownTariffName: null }, { validFrom: MONTH_AGO }]);
+    });
+
+    // D93, К7: any day ahead, as for a client, and one planned change at a time
+    it("takes any day ahead and replaces a planned version with a later one", async () => {
+      const id = await client.createObject();
+      const place = await createPlace(client, "Програма 2", "Сервер 2");
+      const first = await createTariff(client, place, { name: "Тариф 2" });
+      const second = await createTariff(client, place, { name: "Тариф 3" });
+      const later = addDays(NEXT_MONTH, 14);
+      await client.call("POST", `/objects/${id}/terms`, {
+        validFrom: NEXT_MONTH,
+        ownTariff: { programId: place.programId, tariffId: first },
+      });
+
+      const response = await client.call("POST", `/objects/${id}/terms`, {
+        validFrom: later,
+        ownTariff: { programId: place.programId, tariffId: second },
+      });
+
+      expect(response.statusCode).toBe(204);
+      expect((await client.history(id)).terms).toMatchObject([
+        { validFrom: later, validTo: null, ownTariffName: "Тариф 3" },
+        { validFrom: MONTH_AGO, validTo: later, ownTariffName: null },
+      ]);
+      expect(await client.objectCard(id)).toMatchObject({ nextTariff: { tariffId: second, validFrom: later } });
     });
 
     it("does not rewrite the past", async () => {

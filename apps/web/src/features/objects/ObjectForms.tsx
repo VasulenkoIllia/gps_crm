@@ -1,4 +1,5 @@
 import {
+  dateText,
   nextObjectStatuses,
   objectNameSchema,
   OBJECT_STATUS_META,
@@ -12,7 +13,6 @@ import { useMemo } from "react";
 import { DateInput, DictSelect, FormModal, zodRule } from "../../ui";
 import { PastDateField } from "../equipment/EquipmentFields";
 import { defaultValidFrom, useRecordSave } from "../references/reference-form";
-import { isTariffDateRefused } from "../subscribers/subscriber-form";
 import { refreshClients } from "../subscribers/subscribers.api";
 import { TariffFields } from "../subscribers/TariffFields";
 import { useReferenceOptions } from "../references/references.api";
@@ -127,8 +127,15 @@ interface TariffValues {
   tariffId?: string;
 }
 
+// D93, К7: a change of the object's own tariff planned ahead, which a new change replaces. A plan of the client's tariff
+// is no version of the object: with the tariff of the client both now and next, the object only follows it
+function plannedOwnChange({ tariff, nextTariff }: ObjectCard): string | null {
+  return nextTariff && (nextTariff.isOwn || tariff.isOwn) ? nextTariff.validFrom : null;
+}
+
 export function ObjectTariffModal({ card, open, onClose }: ObjectFormProps) {
   const [form] = Form.useForm<TariffValues>();
+  const planned = plannedOwnChange(card);
   const source = Form.useWatch("source", form) as TariffSource | undefined;
   const save = useRecordSave((input: object) => objectAction(card.id, "terms", input), {
     form,
@@ -148,6 +155,9 @@ export function ObjectTariffModal({ card, open, onClose }: ObjectFormProps) {
       <Form.Item name="source" initialValue={card.tariff.isOwn ? "own" : "client"}>
         <Radio.Group options={TARIFF_SOURCES} optionType="button" />
       </Form.Item>
+      {planned && (
+        <p className="form-note">Уже заплановано зміну тарифу з {dateText(planned)}. Нова зміна її замінить.</p>
+      )}
       {source === "own" ? (
         <TariffFields open={open} dateName="validFrom" initial={{ programId: card.tariff.programId }} />
       ) : (
@@ -158,7 +168,7 @@ export function ObjectTariffModal({ card, open, onClose }: ObjectFormProps) {
           initialValue={defaultValidFrom()}
           rules={[{ required: true, message: DATE_TEXT }]}
         >
-          <DateInput className="form-control-wide" disabledDate={isTariffDateRefused} />
+          <DateInput className="form-control-wide" />
         </Form.Item>
       )}
     </FormModal>

@@ -107,6 +107,8 @@ export function TariffChangeModal({ card, open, onClose }: CardFormProps) {
             : []),
         ]}
       />
+      {/* D93, К7: one change is planned at a time */}
+      {next && <p className="form-note">Нова зміна замінить заплановану.</p>}
       <TariffFields open={open} dateName="validFrom" initial={{ programId: card.programId }} />
       {earlier.length > 0 && (
         <>

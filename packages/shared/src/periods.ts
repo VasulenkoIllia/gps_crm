@@ -54,15 +54,23 @@ export interface VersionPlan<T> {
   closings: { id: string; validTo: string }[];
 }
 
-// What a new version from `validFrom` does to the ones before it. A version that has not begun, and one of the same date,
-// closes on its own start. The one in force closes on the new date.
+// What a new version from `validFrom` does to the ones before it. One of the same date or later closes on its own start,
+// and so does every version that has not begun, whatever its date: one change is planned at a time, and a new one
+// replaces it (D93, К7). The latest of the rest runs up to the new date, also when it ended on the start of a version now
+// replaced. Those emptied come first in `closings`: the latest then grows over no other period.
 export function planVersion<T extends DatedPeriod>(periods: T[], validFrom: string, today: string): VersionPlan<T> {
   const live = periods.filter(isLivePeriod);
   const blockedBy = live.find((period) => period.validFrom > validFrom && period.validFrom <= today) ?? null;
-  const closings: { id: string; validTo: string }[] = [];
-  for (const { id, validFrom: start, validTo } of live) {
-    if (start >= validFrom) closings.push({ id, validTo: start });
-    else if (validTo === null || validTo > validFrom) closings.push({ id, validTo: validFrom });
+  const isReplaced = (period: T) => period.validFrom >= validFrom || period.validFrom > today;
+  const closings = live.filter(isReplaced).map(({ id, validFrom: start }) => ({ id, validTo: start }));
+  const latest = live
+    .filter((period) => !isReplaced(period))
+    .reduce<T | null>((last, period) => (last && last.validFrom > period.validFrom ? last : period), null);
+  // Open, past the new date, or ending where a version replaced now began: a gap the history already had stays one
+  const reachesNewDate = (end: string | null) =>
+    end === null || end > validFrom || closings.some((one) => one.validTo === end);
+  if (latest && latest.validTo !== validFrom && reachesNewDate(latest.validTo)) {
+    closings.push({ id: latest.id, validTo: validFrom });
   }
   return { blockedBy, closings };
 }
