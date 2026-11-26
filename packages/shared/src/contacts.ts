@@ -52,10 +52,19 @@ const chatIdSchema = z.preprocess(
 );
 export const telegramChatIdSchema = chatIdSchema;
 export const viberChatIdSchema = chatIdSchema;
-const channelSchema = z.enum(CONTACT_CHANNEL_KEYS, { error: "Оберіть канал повідомлень" });
+export const CHANNELS_REQUIRED = "Оберіть хоча б один канал повідомлень";
+// D93, К10 (owner, 26.11.2026): several channels at once, all equal; kept in the order of CONTACT_CHANNELS, once each
+const channelsSchema = z
+  .array(z.enum(CONTACT_CHANNEL_KEYS, { error: CHANNELS_REQUIRED }), { error: CHANNELS_REQUIRED })
+  .min(1, CHANNELS_REQUIRED)
+  .transform((chosen) => CONTACT_CHANNEL_KEYS.filter((key) => chosen.includes(key)));
+
+export function channelsText(channels: ContactChannel[]): string {
+  return channels.map((channel) => CONTACT_CHANNELS[channel]).join(", ");
+}
 
 interface ChannelFields {
-  channel: ContactChannel;
+  channels: ContactChannel[];
   email?: string | null;
   telegramChatId?: string | null;
   viberChatId?: string | null;
@@ -67,19 +76,23 @@ const REQUIRED_BY_CHANNEL: Record<ContactChannel, { field: keyof ChannelFields; 
   email: { field: "email", message: "Для каналу Email вкажіть адресу" },
 };
 
-// П4: what the chosen channel cannot go without
-export function channelProblem(contact: ChannelFields): { field: string; message: string } | null {
-  const required = REQUIRED_BY_CHANNEL[contact.channel];
-  return contact[required.field] ? null : required;
+// П4: the text of what a chosen channel cannot go without
+export function channelRequirementText(channel: ContactChannel): string {
+  return REQUIRED_BY_CHANNEL[channel].message;
+}
+
+// П4: every chosen channel wants its own identifier
+function channelProblems(contact: ChannelFields): { field: string; message: string }[] {
+  return contact.channels.map((channel) => REQUIRED_BY_CHANNEL[channel]).filter(({ field }) => !contact[field]);
 }
 
 const refineChannel = (contact: ChannelFields, context: z.RefinementCtx) => {
-  const problem = channelProblem(contact);
-  if (problem) context.addIssue({ code: "custom", path: [problem.field], message: problem.message });
+  for (const { field, message } of channelProblems(contact))
+    context.addIssue({ code: "custom", path: [field], message });
 };
 
 const channelFields = {
-  channel: channelSchema,
+  channels: channelsSchema,
   email: contactEmailSchema.optional(),
   telegramChatId: telegramChatIdSchema.optional(),
   viberChatId: viberChatIdSchema.optional(),
@@ -128,7 +141,7 @@ export const contactUpdateSchema = z
     techNotify: z.boolean(),
     isActive: z.boolean(),
     note: noteTextSchema.nullable().transform(emptyToNull),
-    channel: channelSchema,
+    channels: channelsSchema,
     email: contactEmailSchema,
     telegramChatId: telegramChatIdSchema,
     viberChatId: viberChatIdSchema,
@@ -148,8 +161,8 @@ const contactSchema = z.strictObject({
   email: z.string().nullable(),
   telegramChatId: z.string().nullable(),
   viberChatId: z.string().nullable(),
-  // Empty only after the transfer of data (D36): the form asks for them
-  channel: z.enum(CONTACT_CHANNEL_KEYS).nullable(),
+  // Empty only after the transfer of data (D36): the form asks for one at least
+  channels: z.array(z.enum(CONTACT_CHANNEL_KEYS)),
   crmUrl: z.string().nullable(),
   isPrimary: z.boolean(),
   billingNotify: z.boolean(),

@@ -40,7 +40,7 @@ export function clientForm(api: Pick<ClientApi, "place" | "tariffId">, fields: o
     programId: api.place.programId,
     tariffId: api.tariffId,
     tariffValidFrom: NEXT_FIRST,
-    contact: { fullName: "Контактна особа", phone: "0671234567", channel: "email", email: "contact@example.test" },
+    contact: { fullName: "Контактна особа", phone: "0671234567", channels: ["email"], email: "contact@example.test" },
     payer: { paymentMethod: "iban", detailsContact: "0671234567" },
     ...fields,
   };

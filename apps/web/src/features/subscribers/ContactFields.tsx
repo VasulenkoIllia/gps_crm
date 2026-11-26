@@ -1,6 +1,7 @@
 import {
+  CHANNELS_REQUIRED,
   CONTACT_CHANNELS,
-  channelProblem,
+  channelRequirementText,
   contactEmailSchema,
   contactNameSchema,
   optionalCrmUrlSchema,
@@ -12,7 +13,7 @@ import {
   type Contact,
   type ContactChannel,
 } from "@gps_crm/shared";
-import { Form, Input, Radio } from "antd";
+import { Checkbox, Form, Input } from "antd";
 import type { RuleRender } from "antd/es/form";
 import { zodRule } from "../../ui";
 
@@ -21,7 +22,7 @@ const CHANNEL_OPTIONS = Object.entries(CONTACT_CHANNELS).map(([value, label]) =>
 type ContactInitial = Partial<
   Pick<
     Contact,
-    "fullName" | "position" | "phone" | "phone2" | "email" | "telegramChatId" | "viberChatId" | "channel" | "crmUrl"
+    "fullName" | "position" | "phone" | "phone2" | "email" | "telegramChatId" | "viberChatId" | "channels" | "crmUrl"
   >
 >;
 
@@ -33,12 +34,13 @@ interface ContactFieldsProps {
   hasSecondPhone?: boolean;
 }
 
-// A rule that reads the form, because it runs on a change of the channel, before the render that would hand it a new one
-function needsValueFor(channel: ContactChannel, channelField: string[]): RuleRender {
+// A rule that reads the form, because it runs on a change of the channels, before the render that would hand it new ones
+function needsValueFor(channel: ContactChannel, channelsField: string[]): RuleRender {
   return ({ getFieldValue }) => ({
     validator: (_, value: unknown) => {
-      if (getFieldValue(channelField) !== channel || value) return Promise.resolve();
-      return Promise.reject(new Error(channelProblem({ channel })?.message));
+      const chosen = (getFieldValue(channelsField) as ContactChannel[] | undefined) ?? [];
+      if (!chosen.includes(channel) || value) return Promise.resolve();
+      return Promise.reject(new Error(channelRequirementText(channel)));
     },
   });
 }
@@ -59,21 +61,21 @@ interface ChannelValueProps {
   field: (typeof CHANNEL_FIELDS)[ContactChannel];
   prefix: string[];
   initial?: ContactInitial;
-  channel: ContactChannel | undefined;
+  channels: ContactChannel[];
 }
 
-// П4: required at once for the chosen channel
-function ChannelValueField({ field, prefix, initial, channel }: ChannelValueProps) {
-  const channelField = [...prefix, "channel"];
+// П4: required at once for every chosen channel
+function ChannelValueField({ field, prefix, initial, channels }: ChannelValueProps) {
+  const channelsField = [...prefix, "channels"];
   return (
     <Form.Item
       label={field.label}
       name={[...prefix, field.name]}
       initialValue={initial?.[field.name] ?? undefined}
-      required={channel === field.channel}
-      dependencies={[channelField]}
+      required={channels.includes(field.channel)}
+      dependencies={[channelsField]}
       validateFirst
-      rules={[needsValueFor(field.channel, channelField), zodRule(field.schema.optional())]}
+      rules={[needsValueFor(field.channel, channelsField), zodRule(field.schema.optional())]}
     >
       <Input type={field.type} autoComplete="off" />
     </Form.Item>
@@ -82,8 +84,9 @@ function ChannelValueField({ field, prefix, initial, channel }: ChannelValueProp
 
 // К10 (D93): the order the client asked for, the same in a new client and in a form of a contact
 export function ContactFields({ prefix = [], initial, hasSecondPhone = false }: ContactFieldsProps) {
-  const channel = Form.useWatch([...prefix, "channel"]) as ContactChannel | undefined;
-  const channelProps = { prefix, initial, channel };
+  // The first render has no watched value yet: the saved channels keep the marks of their identifiers from the start
+  const channels = (Form.useWatch([...prefix, "channels"]) as ContactChannel[] | undefined) ?? initial?.channels ?? [];
+  const channelProps = { prefix, initial, channels };
   return (
     <>
       <Form.Item
@@ -131,14 +134,17 @@ export function ContactFields({ prefix = [], initial, hasSecondPhone = false }: 
       >
         <Input autoComplete="off" placeholder="https://" />
       </Form.Item>
+      {/* D93, К10: several channels at once, each wants its own identifier */}
       <Form.Item
-        label="Канал повідомлень"
-        name={[...prefix, "channel"]}
+        label="Канали повідомлень"
+        name={[...prefix, "channels"]}
         required
-        initialValue={initial?.channel ?? undefined}
-        rules={[{ required: true, message: "Оберіть канал повідомлень" }]}
+        extra="Можна вибрати кілька"
+        initialValue={initial?.channels ?? []}
+        rules={[{ type: "array", required: true, message: CHANNELS_REQUIRED }]}
       >
-        <Radio.Group options={CHANNEL_OPTIONS} />
+        {/* A group of boxes is no form control, so its label does not name it */}
+        <Checkbox.Group options={CHANNEL_OPTIONS} aria-label="Канали повідомлень" className="channel-boxes" />
       </Form.Item>
       <ChannelValueField field={CHANNEL_FIELDS.telegram} {...channelProps} />
       <ChannelValueField field={CHANNEL_FIELDS.viber} {...channelProps} />

@@ -23,7 +23,8 @@ export interface ObjectPlan {
 export interface ContactPlan {
   name: string;
   position?: string;
-  channel: "telegram" | "viber" | "email";
+  // D93, К10: several at once, each with its identifier
+  channels: ("telegram" | "viber" | "email")[];
   isBillingOnly?: boolean;
 }
 
@@ -72,8 +73,8 @@ export const CLIENTS: ClientPlan[] = [
     oldCode: "5142",
     note: "Сезонні роботи з квітня по листопад",
     contacts: [
-      { name: "Коваленко Віктор Іванович", position: "Директор", channel: "telegram" },
-      { name: "Савчук Ірина Петрівна", position: "Бухгалтер", channel: "email", isBillingOnly: true },
+      { name: "Коваленко Віктор Іванович", position: "Директор", channels: ["telegram", "viber"] },
+      { name: "Савчук Ірина Петрівна", position: "Бухгалтер", channels: ["email"], isBillingOnly: true },
     ],
     contracts: [{ number: "Д-2024/031", signedAgo: 700, days: 1095, files: 2 }],
     objects: [
@@ -93,8 +94,8 @@ export const CLIENTS: ClientPlan[] = [
     payment: "vchasno",
     oldCode: "5217",
     contacts: [
-      { name: "Марченко Олег Сергійович", position: "Диспетчер", channel: "viber" },
-      { name: "Лисенко Наталія Іванівна", position: "Бухгалтер", channel: "email", isBillingOnly: true },
+      { name: "Марченко Олег Сергійович", position: "Диспетчер", channels: ["viber"] },
+      { name: "Лисенко Наталія Іванівна", position: "Бухгалтер", channels: ["email"], isBillingOnly: true },
     ],
     contracts: [{ number: "Д-2025/007", signedAgo: 353, days: 365, files: 1 }],
     objects: [
@@ -114,7 +115,7 @@ export const CLIENTS: ClientPlan[] = [
     pastTariff: { key: "u2ProM", ago: 150 },
     sinceAgo: 560,
     payment: "invoice",
-    contacts: [{ name: "Руденко Тарас Миколайович", position: "Головний агроном", channel: "telegram" }],
+    contacts: [{ name: "Руденко Тарас Миколайович", position: "Головний агроном", channels: ["telegram"] }],
     contracts: [
       { number: "Д-2023/112", signedAgo: 800, days: 365, files: 1 },
       { number: "Д-2025/044", signedAgo: 430, days: 730, files: 1 },
@@ -133,7 +134,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "fgBaseM",
     sinceAgo: 400,
     payment: "invoice",
-    contacts: [{ name: "Гнатюк Роман Васильович", channel: "telegram" }],
+    contacts: [{ name: "Гнатюк Роман Васильович", channels: ["telegram"] }],
     contracts: [{ number: "Д-2025/058", signedAgo: 380, days: 730, files: 1 }],
     objects: [
       { vehicle: "Renault Master", model: 0 },
@@ -147,7 +148,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "fgPremM",
     sinceAgo: 700,
     payment: "invoice",
-    contacts: [{ name: "Гончаренко Сергій Петрович", position: "Головний механік", channel: "viber" }],
+    contacts: [{ name: "Гончаренко Сергій Петрович", position: "Головний механік", channels: ["viber"] }],
     contracts: [{ number: "Д-2024/090", signedAgo: 600, days: 1095, files: 1 }],
     objects: [
       { vehicle: "JCB 3CX", model: 3, sensors: 1 },
@@ -163,7 +164,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "u1ProM",
     sinceAgo: 480,
     payment: "invoice",
-    contacts: [{ name: "Павленко Юрій Васильович", position: "Логіст", channel: "telegram" }],
+    contacts: [{ name: "Павленко Юрій Васильович", position: "Логіст", channels: ["telegram"] }],
     contracts: [{ number: "Д-2025/021", signedAgo: 470, days: 730, files: 0 }],
     objects: [
       { vehicle: "Iveco S-Way", model: 2, addons: ["roaming"] },
@@ -179,7 +180,7 @@ export const CLIENTS: ClientPlan[] = [
     plannedTariff: "u1Start2027M",
     sinceAgo: 520,
     payment: "invoice",
-    contacts: [{ name: "Кузьменко Андрій Олегович", position: "Диспетчер", channel: "email" }],
+    contacts: [{ name: "Кузьменко Андрій Олегович", position: "Диспетчер", channels: ["email"] }],
     contracts: [{ number: "Д-2024/140", signedAgo: 500, days: 1095, files: 1 }],
     objects: [
       { vehicle: "МАЗ 5337 (сміттєвоз)", model: 1 },
@@ -196,7 +197,7 @@ export const CLIENTS: ClientPlan[] = [
     sinceAgo: 380,
     payment: "invoice",
     sharesPayerOf: "ТОВ «Агролайн Поділля»",
-    contacts: [{ name: "Харченко Микола Іванович", position: "Директор", channel: "telegram" }],
+    contacts: [{ name: "Харченко Микола Іванович", position: "Директор", channels: ["telegram"] }],
     contracts: [
       { number: "Д-2025/066", signedAgo: 360, days: 730, files: 1 },
       { number: "Д-2025/101", signedAgo: 90, days: 365, files: 1, isWithSharedPayer: true },
@@ -214,7 +215,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "fgPremY",
     sinceAgo: 600,
     payment: "invoice",
-    contacts: [{ name: "Сидоренко Ігор Петрович", position: "Менеджер з оренди", channel: "viber" }],
+    contacts: [{ name: "Сидоренко Ігор Петрович", position: "Менеджер з оренди", channels: ["viber"] }],
     contracts: [
       { number: "Д-2023/077", signedAgo: 560, days: 1095, terminatedAgo: 200, files: 1 },
       { number: "Д-2025/080", signedAgo: 199, days: 730, files: 1 },
@@ -232,7 +233,7 @@ export const CLIENTS: ClientPlan[] = [
     sinceAgo: 450,
     payment: "iban",
     isArchived: true,
-    contacts: [{ name: "Литвиненко Оксана Петрівна", channel: "viber" }],
+    contacts: [{ name: "Литвиненко Оксана Петрівна", channels: ["viber"] }],
     contracts: [{ number: "Д-2025/012", signedAgo: 440, days: 730, files: 1 }],
     objects: [{ vehicle: "Fiat Ducato", model: 0, status: { to: "disconnected", ago: 40, reason: "closed" } }],
   },
@@ -245,8 +246,8 @@ export const CLIENTS: ClientPlan[] = [
     payment: "invoice",
     note: "Оплата після підписання акта",
     contacts: [
-      { name: "Петрук Галина Миколаївна", position: "Начальник гаража", channel: "email" },
-      { name: "Дорошенко Людмила Василівна", position: "Бухгалтер", channel: "email", isBillingOnly: true },
+      { name: "Петрук Галина Миколаївна", position: "Начальник гаража", channels: ["email"] },
+      { name: "Дорошенко Людмила Василівна", position: "Бухгалтер", channels: ["email"], isBillingOnly: true },
     ],
     contracts: [{ number: "Д-2025/003", signedAgo: 310, days: 365, files: 1 }],
     objects: [
@@ -263,7 +264,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "u2StartM",
     sinceAgo: 530,
     payment: "invoice",
-    contacts: [{ name: "Климчук Василь Іванович", position: "Механік", channel: "telegram" }],
+    contacts: [{ name: "Климчук Василь Іванович", position: "Механік", channels: ["telegram"] }],
     contracts: [{ number: "Д-2024/150", signedAgo: 520, days: 1095, files: 1 }],
     objects: [
       { vehicle: "МАЗ 5337", model: 1 },
@@ -278,7 +279,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "fgBaseY",
     sinceAgo: 300,
     payment: "invoice",
-    contacts: [{ name: "Поліщук Ірина Олександрівна", position: "Завідувач гаража", channel: "email" }],
+    contacts: [{ name: "Поліщук Ірина Олександрівна", position: "Завідувач гаража", channels: ["email"] }],
     contracts: [
       { number: "Д-2025/090", signedAgo: 290, days: 365, files: 1 },
       { number: "Д-2026/015", signedAgo: -5, days: 365, files: 0 },
@@ -296,7 +297,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "u1StartY",
     sinceAgo: 420,
     payment: "invoice",
-    contacts: [{ name: "Ткаченко Оксана Сергіївна", position: "Методист", channel: "email" }],
+    contacts: [{ name: "Ткаченко Оксана Сергіївна", position: "Методист", channels: ["email"] }],
     contracts: [{ number: "Д-2025/033", signedAgo: 410, days: 730, files: 1 }],
     objects: [
       { vehicle: "Богдан А092 (шкільний)", model: 0 },
@@ -309,7 +310,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "rhSimY",
     sinceAgo: 350,
     payment: "iban",
-    contacts: [{ name: "Бондаренко Олена Петрівна", channel: "telegram" }],
+    contacts: [{ name: "Бондаренко Олена Петрівна", channels: ["telegram"] }],
     objects: [{ vehicle: "Toyota RAV4", model: 0 }],
   },
   {
@@ -320,7 +321,7 @@ export const CLIENTS: ClientPlan[] = [
     sinceAgo: 260,
     payment: "iban",
     oldCode: "F7081",
-    contacts: [{ name: "Ткаченко Дмитро Сергійович", channel: "viber" }],
+    contacts: [{ name: "Ткаченко Дмитро Сергійович", channels: ["viber"] }],
     objects: [
       { vehicle: "VW Passat", model: 0 },
       { vehicle: "Skoda Octavia", model: 0, status: { to: "suspended", ago: 15 } },
@@ -333,7 +334,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "rhSimY",
     sinceAgo: 500,
     payment: "iban",
-    contacts: [{ name: "Кравченко Ігор Миколайович", channel: "telegram" }],
+    contacts: [{ name: "Кравченко Ігор Миколайович", channels: ["telegram"] }],
     objects: [{ vehicle: "Hyundai Tucson", model: 0 }],
   },
   {
@@ -344,7 +345,7 @@ export const CLIENTS: ClientPlan[] = [
     payment: "iban",
     graceDays: 10,
     discountKop: 2_000,
-    contacts: [{ name: "Олійник Тетяна Василівна", channel: "email" }],
+    contacts: [{ name: "Олійник Тетяна Василівна", channels: ["email"] }],
     objects: [{ vehicle: "Kia Sportage", model: 0 }],
   },
   {
@@ -353,7 +354,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "fgBaseM",
     sinceAgo: 230,
     payment: "iban",
-    contacts: [{ name: "Мороз Віктор Олександрович", channel: "telegram" }],
+    contacts: [{ name: "Мороз Віктор Олександрович", channels: ["telegram"] }],
     objects: [{ vehicle: "Mazda CX-5", model: 0, ownTariff: { key: "fgPremM", ago: "next month" } }],
   },
   {
@@ -363,7 +364,7 @@ export const CLIENTS: ClientPlan[] = [
     tariff: "rhSimY",
     sinceAgo: 120,
     payment: "iban",
-    contacts: [{ name: "Шевченко Андрій Іванович", channel: "viber" }],
+    contacts: [{ name: "Шевченко Андрій Іванович", channels: ["viber"] }],
     objects: [
       { vehicle: "Nissan Qashqai", model: 0 },
       { vehicle: "Renault Duster", model: 0 },

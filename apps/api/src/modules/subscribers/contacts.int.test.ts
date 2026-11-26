@@ -9,7 +9,7 @@ const CONTACT_FORM = {
   fullName: "Друга особа",
   phone: "0501112233",
   crmUrl: "https://crm.example.test/2",
-  channel: "viber",
+  channels: ["viber"],
   viberChatId: "viber-1",
 };
 
@@ -26,7 +26,7 @@ describe("contacts", () => {
     return response.json<{ id: string }>().id;
   };
   const updateForm = (contact: Contact, fields: object = {}) => {
-    const { fullName, position, phone, phone2, email, telegramChatId, viberChatId, channel, crmUrl } = contact;
+    const { fullName, position, phone, phone2, email, telegramChatId, viberChatId, channels, crmUrl } = contact;
     const { isPrimary, billingNotify, techNotify, isActive, note, version } = contact;
     return {
       fullName,
@@ -36,7 +36,7 @@ describe("contacts", () => {
       email,
       telegramChatId,
       viberChatId,
-      channel,
+      channels,
       crmUrl,
       isPrimary,
       billingNotify,
@@ -130,7 +130,7 @@ describe("contacts", () => {
   it("wants the identifier of the channel", async () => {
     const response = await client.call("POST", `/subscribers/${subscriberId}/contacts`, {
       ...CONTACT_FORM,
-      channel: "telegram",
+      channels: ["telegram"],
     });
 
     expect(response.statusCode).toBe(400);
@@ -141,9 +141,70 @@ describe("contacts", () => {
 
   it("keeps a Bitrix24 open line code as the Telegram chat", async () => {
     const telegramChatId = "imol|telegrambot|26|123456789|1001";
-    const id = await add({ channel: "telegram", viberChatId: null, telegramChatId });
+    const id = await add({ channels: ["telegram"], viberChatId: null, telegramChatId });
 
-    expect(await find(id)).toMatchObject({ channel: "telegram", telegramChatId });
+    expect(await find(id)).toMatchObject({ channels: ["telegram"], telegramChatId });
+  });
+
+  // D93, К10: several channels at once, each with its identifier, and the journal reads them as text
+  it("keeps several channels and writes a change of them as text", async () => {
+    const id = await add({ channels: ["viber", "telegram"], telegramChatId: "12345" });
+    expect(await find(id)).toMatchObject({ channels: ["telegram", "viber"] });
+
+    const same = await client.call("PATCH", `/contacts/${id}`, updateForm(await find(id), { fullName: "Інше ім'я" }));
+    expect(same.statusCode).toBe(204);
+    expect((await client.journal("contact.updated"))[0]?.changes).toEqual([
+      { field: "fullName", before: "Друга особа", after: "Інше ім'я" },
+    ]);
+
+    const fewer = await client.call(
+      "PATCH",
+      `/contacts/${id}`,
+      updateForm(await find(id), { channels: ["viber", "email"], email: "two@example.test" }),
+    );
+    expect(fewer.statusCode).toBe(204);
+    expect((await client.journal("contact.updated"))[0]?.changes).toEqual(
+      expect.arrayContaining([{ field: "channels", before: "Telegram, Viber", after: "Viber, Email" }]),
+    );
+  });
+
+  it("wants one channel at least, and the identifier of each", async () => {
+    const none = await client.call("POST", `/subscribers/${subscriberId}/contacts`, { ...CONTACT_FORM, channels: [] });
+    const two = await client.call("POST", `/subscribers/${subscriberId}/contacts`, {
+      ...CONTACT_FORM,
+      channels: ["viber", "email"],
+    });
+
+    expect(none.json()).toMatchObject({ fieldErrors: { channels: "Оберіть хоча б один канал повідомлень" } });
+    expect(two.json()).toMatchObject({ fieldErrors: { email: "Для каналу Email вкажіть адресу" } });
+  });
+
+  it("wants the identifier of a channel added on a change", async () => {
+    const id = await add();
+    const response = await client.call(
+      "PATCH",
+      `/contacts/${id}`,
+      updateForm(await find(id), { channels: ["viber", "telegram"] }),
+    );
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({
+      fieldErrors: { telegramChatId: "Для каналу Telegram потрібен Chat ID з CRM" },
+    });
+  });
+
+  // D36: a contact of the transfer of data may come with no channel; the first one chosen reads as new in the journal
+  it("writes the first channel of a contact that had none as a new value", async () => {
+    const id = await add();
+    await owner.contact.update({ where: { id }, data: { channels: [] } });
+    expect((await find(id)).channels).toEqual([]);
+
+    const response = await client.call("PATCH", `/contacts/${id}`, updateForm(await find(id), { channels: ["viber"] }));
+
+    expect(response.statusCode).toBe(204);
+    expect((await client.journal("contact.updated"))[0]?.changes).toEqual([
+      { field: "channels", before: null, after: "Viber" },
+    ]);
   });
 
   it("wants the whole record on a change, and writes what changed", async () => {

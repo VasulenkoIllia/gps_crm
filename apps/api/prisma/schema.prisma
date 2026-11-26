@@ -779,34 +779,35 @@ model SubscriberTariffPeriod {
 }
 
 model Contact {
-  id             String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  subscriberId   String          @map("subscriber_id") @db.Uuid
-  fullName       String          @map("full_name")
-  fullNameNorm   String          @map("full_name_norm")
+  id             String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  subscriberId   String           @map("subscriber_id") @db.Uuid
+  fullName       String           @map("full_name")
+  fullNameNorm   String           @map("full_name_norm")
   position       String?
   phone          String
-  phoneRev       String          @map("phone_rev")
+  phoneRev       String           @map("phone_rev")
   phone2         String?
-  phone2Rev      String?         @map("phone2_rev")
+  phone2Rev      String?          @map("phone2_rev")
   email          String?
-  telegramChatId String?         @map("telegram_chat_id")
-  viberChatId    String?         @map("viber_chat_id")
-  // These two are empty only after the transfer of data, the form asks for them (D36)
-  channel        ContactChannel?
-  crmUrl         String?         @map("crm_url")
-  isPrimary      Boolean         @default(false) @map("is_primary")
-  billingNotify  Boolean         @default(true) @map("billing_notify")
-  techNotify     Boolean         @default(true) @map("tech_notify")
-  isActive       Boolean         @default(true) @map("is_active")
+  telegramChatId String?          @map("telegram_chat_id")
+  viberChatId    String?          @map("viber_chat_id")
+  // Empty only after the transfer of data, the form asks for at least one (D36). D93, К10: several at once, each with its
+  // own identifier above; NOT NULL by hand in the migration, as Prisma writes a list as nullable
+  channels       ContactChannel[] @default([])
+  crmUrl         String?          @map("crm_url")
+  isPrimary      Boolean          @default(false) @map("is_primary")
+  billingNotify  Boolean          @default(true) @map("billing_notify")
+  techNotify     Boolean          @default(true) @map("tech_notify")
+  isActive       Boolean          @default(true) @map("is_active")
   note           String?
-  version        Int             @default(1)
-  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  createdBy      String?         @map("created_by") @db.Uuid
-  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
-  updatedBy      String?         @map("updated_by") @db.Uuid
-  archivedAt     DateTime?       @map("archived_at") @db.Timestamptz
-  archivedBy     String?         @map("archived_by") @db.Uuid
-  archiveBatchId String?         @map("archive_batch_id") @db.Uuid
+  version        Int              @default(1)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  createdBy      String?          @map("created_by") @db.Uuid
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  updatedBy      String?          @map("updated_by") @db.Uuid
+  archivedAt     DateTime?        @map("archived_at") @db.Timestamptz
+  archivedBy     String?          @map("archived_by") @db.Uuid
+  archiveBatchId String?          @map("archive_batch_id") @db.Uuid
 
   subscriber Subscriber @relation(fields: [subscriberId], references: [id], onDelete: Restrict)
 

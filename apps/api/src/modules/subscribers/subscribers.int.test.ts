@@ -231,7 +231,12 @@ describe("clients", () => {
 
     // К10 (D93): the link is not required, and the first person may have its own
     it("makes a client with no link to the CRM, its first person taking its own link or none", async () => {
-      const contact = { fullName: "Контактна особа", phone: "0671234567", channel: "email", email: "c@example.test" };
+      const contact = {
+        fullName: "Контактна особа",
+        phone: "0671234567",
+        channels: ["email"],
+        email: "c@example.test",
+      };
       const bare = await client.createClient(clientForm(client, { crmUrl: undefined, contact }));
       const own = await client.createClient(
         clientForm(client, { name: "Другий", contact: { ...contact, crmUrl: "https://crm.example.test/p/7" } }),
@@ -242,6 +247,25 @@ describe("clients", () => {
       expect((await client.card(bare.id)).crmUrl).toBeNull();
       expect(await linkOf(bare.id)).toEqual([null]);
       expect(await linkOf(own.id)).toEqual(["https://crm.example.test/p/7"]);
+    });
+
+    // D93, К10: the first person keeps every channel chosen in the form of a new client
+    it("makes a client whose first person has several channels", async () => {
+      const contact = {
+        fullName: "Контактна особа",
+        phone: "0671234567",
+        channels: ["telegram", "email"],
+        email: "c@example.test",
+        telegramChatId: "12345",
+      };
+      const { id } = await client.createClient(clientForm(client, { contact }));
+      const [first] = items<Contact>(await client.call("GET", `/subscribers/${id}/contacts`));
+
+      expect(first).toMatchObject({
+        channels: ["telegram", "email"],
+        telegramChatId: "12345",
+        email: "c@example.test",
+      });
     });
 
     it("refuses a link away from the company's CRM once one is set", async () => {
@@ -373,7 +397,7 @@ describe("clients", () => {
       await client.createClient({
         ...companyForm(client, { taxId: EDRPOU }),
         name: "ТОВ Обрій",
-        contact: { fullName: "Особа", phone: "0509876543", channel: "email", email: "Find@Example.test" },
+        contact: { fullName: "Особа", phone: "0509876543", channels: ["email"], email: "Find@Example.test" },
       });
 
       expect(await names("q=50000")).toEqual(["ТОВ Обрій"]);

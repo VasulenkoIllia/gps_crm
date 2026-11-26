@@ -285,13 +285,13 @@ const contacts: Step = {
       `${q.word(WORDS.surnames, form, "x.k * 7")} || ' ' || ${q.word(WORDS.firstNames, form, "x.k / 11")}`;
     return [
       q.statement(`INSERT INTO contacts (subscriber_id, full_name, full_name_norm, position, phone, phone_rev, phone2,
-             phone2_rev, email, channel, is_primary, archived_at, archived_by, archive_batch_id)
+             phone2_rev, email, channels, is_primary, archived_at, archived_by, archive_batch_id)
            SELECT c.id, ${name("shown")}, ${name("norm")},
              (ARRAY['Директор', 'Бухгалтер', NULL])[1 + x.k % 3],
              '+' || x.phone, reverse(x.phone),
              CASE WHEN x.k % 5 = 0 THEN '+' || x.phone2 END, CASE WHEN x.k % 5 = 0 THEN reverse(x.phone2) END,
              CASE WHEN x.k % 4 = 2 OR x.k % 7 = 0 THEN 'contact' || x.k || '@example.test' END,
-             (ARRAY['telegram', 'viber', 'email', NULL])[1 + x.k % 4]::contact_channel,
+             (CASE x.k % 4 WHEN 0 THEN '{telegram}' WHEN 1 THEN '{viber}' WHEN 2 THEN '{email}' ELSE '{}' END)::contact_channel[],
              x.k <= ${plan.clients},
              CASE WHEN c.archived THEN s.archived_at WHEN b.batch_id IS NOT NULL THEN now() - interval '20 days' END,
              CASE WHEN c.archived THEN s.archived_by WHEN b.batch_id IS NOT NULL THEN s.manager_id END,

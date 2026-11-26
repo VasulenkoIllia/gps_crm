@@ -204,17 +204,22 @@ test.describe.serial("the clients", () => {
       "Email",
       "Посада",
       "Посилання на CRM",
-      "Канал повідомлень",
+      "Канали повідомлень",
       "Telegram Chat ID",
       "Viber Chat ID",
       "Примітка",
     ]);
     await form.getByLabel("ПІБ").fill("Другий Контакт");
     await form.getByLabel("Телефон", { exact: true }).fill("+380504445566");
-    await form.getByRole("radio", { name: "Email" }).check();
+    // D93, К10: several channels at once, each asks for its own identifier
+    await form.getByRole("checkbox", { name: "Email" }).check();
+    await form.getByRole("checkbox", { name: "Viber" }).check();
     await expect(form.getByRole("textbox", { name: "Email" })).toHaveAttribute("aria-required", "true");
+    await expect(form.getByLabel("Viber Chat ID")).toHaveAttribute("aria-required", "true");
     await form.getByRole("textbox", { name: "Email" }).fill("contact@example.test");
+    await form.getByLabel("Viber Chat ID").fill("viber-2");
     await save(page);
+    await expect(page.getByRole("row", { name: /Другий Контакт/ })).toContainText("Viber, Email");
 
     await rowAction(page, "Другий Контакт", "Зробити основною");
     await page.getByRole("dialog").getByRole("button", { name: "Зробити основною" }).click();

@@ -304,6 +304,16 @@ describe("schema invariants", () => {
     },
   );
 
+  // D93, К10: Prisma writes a list as nullable and does not compare NOT NULL, the migration sets it by hand
+  it("keeps the channels of a contact a list that is never null, empty by default", async () => {
+    const rows = await db.$queryRaw<{ isNullable: string; type: string; byDefault: string | null }[]>`
+      SELECT is_nullable AS "isNullable", udt_name AS type, column_default AS "byDefault"
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'contacts' AND column_name = 'channels'
+    `;
+    expect(rows).toEqual([{ isNullable: "NO", type: "_contact_channel", byDefault: "ARRAY[]::contact_channel[]" }]);
+  });
+
   it("refuses an email that is not lower-case, whoever writes it", async () => {
     const role = await db.role.findUniqueOrThrow({ where: { key: "manager" } });
     const attempt = db.user.create({ data: { email: "Mixed@Example.test", fullName: "Тест", roleId: role.id } });

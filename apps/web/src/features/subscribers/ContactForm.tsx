@@ -8,7 +8,7 @@ import { createContact, refreshClients, updateContact } from "./subscribers.api"
 interface ContactValues {
   fullName: string;
   phone: string;
-  channel: string;
+  channels: string[];
   crmUrl?: string;
   isPrimary: boolean;
   billingNotify: boolean;

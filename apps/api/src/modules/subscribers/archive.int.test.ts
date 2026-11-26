@@ -10,7 +10,7 @@ const SECOND_CONTACT = {
   fullName: "Другий",
   phone: "0501112233",
   crmUrl: "https://crm.example.test/2",
-  channel: "viber",
+  channels: ["viber"],
   viberChatId: "v-1",
 };
 

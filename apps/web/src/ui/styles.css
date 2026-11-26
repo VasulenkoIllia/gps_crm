@@ -592,6 +592,17 @@ a {
   .columns-menu .ant-checkbox-wrapper {
     min-height: 44px;
   }
+
+  /* The channels of a contact, several at once (D93, К10): a finger picks one box, not two */
+  .channel-boxes {
+    row-gap: 0;
+    column-gap: 16px;
+  }
+
+  .channel-boxes .ant-checkbox-wrapper {
+    min-height: 44px;
+    align-items: center;
+  }
 }
 
 /* Two columns where there is room: on one column the tabs start below the first screen */

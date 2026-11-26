@@ -203,7 +203,7 @@ function clientCreate() {
     contact: {
       fullName: "Контакт Навантаження",
       phone: `067${suffix}`,
-      channel: "email",
+      channels: ["email"],
       email: `load${suffix}@example.test`,
     },
     payer: { paymentMethod: "iban", detailsContact: `067${suffix}` },

@@ -21,7 +21,7 @@ const form = (fields: object = {}) => ({
   programId: ID,
   tariffId: ID,
   tariffValidFrom: firstOfNextMonth(today),
-  contact: { fullName: "Контакт", phone: "0671234567", channel: "email", email: "a@example.test" },
+  contact: { fullName: "Контакт", phone: "0671234567", channels: ["email"], email: "a@example.test" },
   payer: { paymentMethod: "iban", detailsContact: "0671234567" },
   ...fields,
 });
@@ -103,9 +103,18 @@ describe("the form of a client", () => {
   });
 
   it("asks for the identifier of the channel", () => {
-    const contact = { fullName: "Контакт", phone: "0671234567", channel: "telegram" };
+    const contact = { fullName: "Контакт", phone: "0671234567", channels: ["telegram"] };
     expect(problemsOf({ contact })).toEqual({
       "contact.telegramChatId": "Для каналу Telegram потрібен Chat ID з CRM",
+    });
+  });
+
+  // D93, К10: the first person may have several channels, each asks for its own identifier
+  it("asks for the identifier of each channel of the first person", () => {
+    const contact = { fullName: "Контакт", phone: "0671234567", channels: ["email", "telegram"] };
+    expect(problemsOf({ contact })).toEqual({
+      "contact.telegramChatId": "Для каналу Telegram потрібен Chat ID з CRM",
+      "contact.email": "Для каналу Email вкажіть адресу",
     });
   });
 
@@ -119,7 +128,7 @@ describe("the form of a client", () => {
   it("takes a client with no link to the CRM, and spaces for none", () => {
     expect(problemsOf({ crmUrl: undefined })).toEqual({});
     expect(subscriberCreateSchema.parse(form({ crmUrl: "  " })).crmUrl).toBeNull();
-    const contact = { fullName: "Контакт", phone: "0671234567", channel: "email", email: "a@example.test" };
+    const contact = { fullName: "Контакт", phone: "0671234567", channels: ["email"], email: "a@example.test" };
     expect(problemsOf({ contact: { ...contact, crmUrl: "crm.example.test/2" } })["contact.crmUrl"]).toBe(
       "Вставте повне посилання з CRM, наприклад https://…",
     );

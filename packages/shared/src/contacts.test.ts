@@ -5,7 +5,7 @@ const form = (fields: object = {}) => ({
   fullName: "Контакт",
   phone: "0671234567",
   crmUrl: "https://crm.example.test/1",
-  channel: "viber",
+  channels: ["viber"],
   viberChatId: "abc",
   ...fields,
 });
@@ -41,7 +41,7 @@ describe("the form of a contact", () => {
       path: ["viberChatId"],
       message: "Для каналу Viber потрібен Chat ID з CRM",
     });
-    expect(problem({ channel: "email" })).toMatchObject({
+    expect(problem({ channels: ["email"] })).toMatchObject({
       path: ["email"],
       message: "Для каналу Email вкажіть адресу",
     });
@@ -49,7 +49,7 @@ describe("the form of a contact", () => {
 
   it("keeps a Telegram chat as the CRM gives it", () => {
     const parsed = (telegramChatId: string) =>
-      contactCreateSchema.safeParse(form({ channel: "telegram", telegramChatId }));
+      contactCreateSchema.safeParse(form({ channels: ["telegram"], telegramChatId }));
     expect(parsed("-1001234567").data?.telegramChatId).toBe("-1001234567");
     expect(parsed("  imol|telegrambot|26|123456789|1001 ").data?.telegramChatId).toBe(
       "imol|telegrambot|26|123456789|1001",
@@ -60,7 +60,23 @@ describe("the form of a contact", () => {
 
   it("reads a chat of spaces alone as no chat", () => {
     expect(contactCreateSchema.parse(form({ telegramChatId: "   " })).telegramChatId).toBeNull();
-    const telegram = contactCreateSchema.safeParse(form({ channel: "telegram", telegramChatId: "   " }));
+    const telegram = contactCreateSchema.safeParse(form({ channels: ["telegram"], telegramChatId: "   " }));
     expect(telegram.error?.issues[0]).toMatchObject({ path: ["telegramChatId"] });
+  });
+
+  // D93, К10: several channels at once, each with its own identifier
+  it("takes several channels, once each in one order, and wants the identifier of every one", () => {
+    const both = form({ channels: ["email", "viber", "email"], email: "a@example.test" });
+    expect(contactCreateSchema.parse(both).channels).toEqual(["viber", "email"]);
+    const issues = contactCreateSchema.safeParse(form({ channels: ["telegram", "email"], viberChatId: null })).error
+      ?.issues;
+    expect(issues?.map((issue) => issue.path[0])).toEqual(["telegramChatId", "email"]);
+  });
+
+  it("wants one channel at least", () => {
+    expect(contactCreateSchema.safeParse(form({ channels: [] })).error?.issues[0]).toMatchObject({
+      path: ["channels"],
+      message: "Оберіть хоча б один канал повідомлень",
+    });
   });
 });

@@ -226,7 +226,9 @@ export const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   position: "Посада",
   phone: "Телефон",
   phone2: "Додатковий телефон",
+  // Before 26.11.2026 a contact had one channel (D93, К10); the changes of it written then still read in the journal
   channel: "Канал повідомлень",
+  channels: "Канали повідомлень",
   telegramChatId: "Telegram Chat ID",
   viberChatId: "Viber Chat ID",
   isPrimary: "Основна особа",

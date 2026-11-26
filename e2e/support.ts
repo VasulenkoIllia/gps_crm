@@ -225,7 +225,7 @@ const NEW_CLIENT_LABELS = [
   "Email",
   "Посада",
   "Посилання на CRM",
-  "Канал повідомлень",
+  "Канали повідомлень",
   "Telegram Chat ID",
   "Viber Chat ID",
   "Спосіб оплати",
@@ -264,7 +264,7 @@ export async function createClient(page: Page, client: NewClient): Promise<strin
   if (type === PERSON) await expect(form.getByLabel("ПІБ", { exact: true })).toHaveValue(client.name);
   else await form.getByLabel("ПІБ", { exact: true }).fill("Контактна Особа");
   await form.getByLabel("Телефон").fill(client.phone ?? DEFAULT_PHONE);
-  await form.getByRole("radio", { name: "Telegram" }).check();
+  await form.getByRole("checkbox", { name: "Telegram" }).check();
   await form.getByLabel("Telegram Chat ID").fill(TELEGRAM_CHAT);
   if (type === PERSON) {
     await pick(page, "Спосіб оплати", "IBAN-реквізити");

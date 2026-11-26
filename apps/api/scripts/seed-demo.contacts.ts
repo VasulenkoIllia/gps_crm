@@ -2,7 +2,7 @@ import { normalizeName, reverseDigits } from "@gps_crm/shared";
 import type { ClientPlan } from "./seed-demo.data.ts";
 import { ARCHIVE_COLUMNS, mobileOf, must, stamps, type Demo, type Moment, type Row } from "./seed-demo.model.ts";
 
-// Contacts and payers of a client. Each contact has what its channel needs (contacts.md П4), each payer what its way
+// Contacts and payers of a client. Each contact has what its channels need (contacts.md П4), each payer what its way
 // of payment needs (payers.md П8): the forms take them on the next change.
 const CONTACT_CODES = ["67", "50", "97", "63", "66", "73", "93"];
 const SECOND_PHONE_EVERY = 3;
@@ -36,10 +36,10 @@ export function contactRow(
     phone_rev: reverseDigits(phone),
     phone2,
     phone2_rev: phone2 ? reverseDigits(phone2) : null,
-    email: contact.channel === "email" ? `contact${n}@example.test` : null,
-    telegram_chat_id: contact.channel === "telegram" ? String(TELEGRAM_CHAT_FROM + n * 7_919) : null,
-    viber_chat_id: contact.channel === "viber" ? `demo${String(n).padStart(4, "0")}viber` : null,
-    channel: contact.channel,
+    email: contact.channels.includes("email") ? `contact${n}@example.test` : null,
+    telegram_chat_id: contact.channels.includes("telegram") ? String(TELEGRAM_CHAT_FROM + n * 7_919) : null,
+    viber_chat_id: contact.channels.includes("viber") ? `demo${String(n).padStart(4, "0")}viber` : null,
+    channels: contact.channels,
     crm_url: `https://crm.example.test/contacts/${n}`,
     is_primary: index === 0,
     billing_notify: true,

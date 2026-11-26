@@ -64,7 +64,7 @@ describe("the global search", () => {
   it("finds a client and its contact by a phone, written in full or by its last digits", async () => {
     const other = await client.createClient({
       name: "Інший клієнт",
-      contact: { fullName: "Петро Шукач", phone: PHONE, channel: "email", email: "p@example.test" },
+      contact: { fullName: "Петро Шукач", phone: PHONE, channels: ["email"], email: "p@example.test" },
     });
 
     for (const query of [PHONE.slice(-7), "+38 (050) 111-22-33"]) {
