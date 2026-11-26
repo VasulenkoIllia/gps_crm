@@ -5,6 +5,7 @@ import { useReferenceOptions } from "../references/references.api";
 import { fetchPayers, payersKey } from "../subscribers/subscribers.api";
 
 export interface ObjectCreateValues {
+  name?: string;
   subscriberId?: string;
   payerId?: string;
   hasOwnTariff?: boolean;
@@ -14,6 +15,8 @@ export interface ObjectCreateValues {
   addons?: object[];
   sensors?: { serialNo: string; installedOn: string }[];
   note?: string;
+  // П28: they go after the object is made, one request each, and never into the input of the object (ObjectCreateDrawer)
+  files?: File[];
 }
 
 // `subscriberId`: from the card of a client, where the form has no field for it

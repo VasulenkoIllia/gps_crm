@@ -29,6 +29,7 @@ import { changeObjectAddons, changeObjectStatus, changeObjectTerms } from "./obj
 import { archiveObject, restoreObject } from "./objects.archive.service.js";
 import { changeClientObjectsStatus } from "./objects.client-status.service.js";
 import { addSensor, replaceDevice, replaceSim, takeSensorOff } from "./objects.equipment.service.js";
+import { registerObjectFileRoutes } from "./objects.files.routes.js";
 import {
   countObjects,
   listObjectActivity,
@@ -189,4 +190,5 @@ export function registerObjectRoutes(app: FastifyInstance, deps: AppDeps): void 
   registerReadRoutes(app, deps);
   registerRecordRoutes(app, deps);
   registerEquipmentRoutes(app, deps);
+  registerObjectFileRoutes(app, deps);
 }

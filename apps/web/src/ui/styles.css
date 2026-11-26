@@ -627,6 +627,30 @@ a {
   margin-bottom: 12px;
 }
 
+.tab-actions-note {
+  align-self: center;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.file-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.file-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .record-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));

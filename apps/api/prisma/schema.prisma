@@ -642,18 +642,21 @@ model CostPrice {
 
 // A file on the storage of core/files. A contract keeps every file it had: the newest one is the one shown (contracts.md).
 model StoredFile {
-  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id           String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   storage      String
-  key          String   @unique
-  originalName String   @map("original_name")
+  key          String    @unique
+  originalName String    @map("original_name")
   // What the content turned out to be, never what the browser said
   mime         String
   size         Int
   sha256       String
-  ownerType    String   @map("owner_type")
-  ownerId      String   @map("owner_id") @db.Uuid
-  uploadedBy   String?  @map("uploaded_by") @db.Uuid
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  ownerType    String    @map("owner_type")
+  ownerId      String    @map("owner_id") @db.Uuid
+  uploadedBy   String?   @map("uploaded_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  // О2 п. 17 of D93: a file taken off an object leaves its card and stays here and on the disk (objects.md П28)
+  removedAt    DateTime? @map("removed_at") @db.Timestamptz
+  removedBy    String?   @map("removed_by") @db.Uuid
 
   exportJob ExportJob?
 

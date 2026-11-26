@@ -25,6 +25,7 @@ import { ObjectStatusTag, tariffText } from "./object-columns";
 import { ObjectAddonsTab } from "./ObjectAddonsTab";
 import { AddSensorModal, RemoveSensorModal, ReplaceDeviceModal, ReplaceSimModal } from "./ObjectEquipmentForms";
 import { ObjectEquipmentTab, type EquipmentAction } from "./ObjectEquipmentTab";
+import { ObjectFilesTab } from "./ObjectFilesTab";
 import {
   ObjectAddonModal,
   ObjectEditModal,
@@ -128,7 +129,7 @@ function planFor({ id, name }: ObjectCard, key: Exclude<RecordAction, "edit">, o
     delete: {
       title: `Видалити: ${name}?`,
       consequence:
-        "Лише для запису, створеного помилково: обладнання стане вільним. Об'єкт з історією можна тільки архівувати.",
+        "Лише для запису, створеного помилково: обладнання стане вільним, а файли об'єкта буде видалено без відновлення. Об'єкт з історією можна тільки архівувати.",
       actionLabel: "Видалити",
       doneText: "Об'єкт видалено",
       isDanger: true,
@@ -215,6 +216,7 @@ function ObjectView({ card }: { card: ObjectCard }) {
         />
       ),
     },
+    { key: "files", label: "Файли", render: () => <ObjectFilesTab card={card} /> },
     { key: "history", label: "Історія", render: () => <ObjectHistoryTab objectId={card.id} /> },
     ...(canReadActivity
       ? [

@@ -93,8 +93,73 @@ export async function deleteFileRecord(db: DbOrTx, id: string): Promise<void> {
   await db.storedFile.delete({ where: { id } });
 }
 
+// What an owner shows: a file taken off it (objects.md П28) stays in the table and is no longer its own
+const shownOf = (ownerType: string, ownerId: string) => ({ ownerType, ownerId, removedAt: null });
+
 export async function findLatestFile(db: DbOrTx, ownerType: string, ownerId: string): Promise<StoredFileRow | null> {
-  return db.storedFile.findFirst({ where: { ownerType, ownerId }, orderBy: { id: "desc" }, select: FILE_ROW });
+  return db.storedFile.findFirst({ where: shownOf(ownerType, ownerId), orderBy: { id: "desc" }, select: FILE_ROW });
+}
+
+interface OwnedFileRow extends StoredFileRow {
+  uploadedBy: string | null;
+  createdAt: Date;
+}
+
+const OWNED_FILE_ROW = { ...FILE_ROW, uploadedBy: true, createdAt: true } as const;
+
+// `limit`: what the owner may hold, so that rows put past the app (an import, a hand) never make a list endless
+export async function listShownFiles(
+  db: DbOrTx,
+  ownerType: string,
+  ownerId: string,
+  limit: number,
+): Promise<OwnedFileRow[]> {
+  return db.storedFile.findMany({
+    where: shownOf(ownerType, ownerId),
+    orderBy: { id: "desc" },
+    take: limit,
+    select: OWNED_FILE_ROW,
+  });
+}
+
+// `withRemoved`: every file the owner ever got, the measure of the disk it takes
+export async function countOwnerFiles(
+  db: DbOrTx,
+  ownerType: string,
+  ownerId: string,
+  { withRemoved }: { withRemoved: boolean },
+): Promise<number> {
+  return db.storedFile.count({ where: withRemoved ? { ownerType, ownerId } : shownOf(ownerType, ownerId) });
+}
+
+export async function findShownFile(
+  db: DbOrTx,
+  ownerType: string,
+  ownerId: string,
+  id: string,
+): Promise<StoredFileRow | null> {
+  return db.storedFile.findFirst({ where: { id, ...shownOf(ownerType, ownerId) }, select: FILE_ROW });
+}
+
+// False: the file is not this owner's or is already off it. Holds without a lock too, and never touches another owner.
+export async function markFileRemoved(
+  db: DbOrTx,
+  file: { ownerType: string; ownerId: string; id: string },
+  removedBy: string | null,
+): Promise<boolean> {
+  const { count } = await db.storedFile.updateMany({
+    where: { id: file.id, ...shownOf(file.ownerType, file.ownerId) },
+    data: { removedAt: new Date(), removedBy },
+  });
+  return count === 1;
+}
+
+// Every row of an owner that goes away itself, those taken off it too: the keys come back for the storage to follow
+export async function deleteOwnerFiles(db: DbOrTx, ownerType: string, ownerId: string): Promise<string[]> {
+  const rows = await db.storedFile.findMany({ where: { ownerType, ownerId }, select: { key: true } });
+  if (rows.length === 0) return [];
+  await db.storedFile.deleteMany({ where: { ownerType, ownerId } });
+  return rows.map(({ key }) => key);
 }
 
 // The newest file of each owner: what a list shows beside each row
@@ -104,7 +169,7 @@ export async function findLatestFileNames(
   ownerIds: string[],
 ): Promise<Map<string, string>> {
   const rows = await db.storedFile.findMany({
-    where: { ownerType, ownerId: { in: ownerIds } },
+    where: { ownerType, ownerId: { in: ownerIds }, removedAt: null },
     orderBy: { id: "desc" },
     distinct: ["ownerId"],
     select: { ownerId: true, originalName: true },

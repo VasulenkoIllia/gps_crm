@@ -21,6 +21,7 @@ import type { AppDeps } from "../../core/deps.js";
 import { AppError } from "../../core/errors.js";
 import { detectFileType } from "../../core/files/file-type.js";
 import { createFileRecord, findLatestFile, placeFile } from "../../core/files/files.repository.js";
+import type { FileUpload } from "../../core/http/file-upload.js";
 import { assertVersion, changedFields, hasChanges, notFound, recordArchived } from "../references/index.js";
 import { CONTRACT_OWNER } from "./contracts.files.js";
 import { listContracts as readContracts, listContractsOf } from "./contracts.queries.js";
@@ -158,11 +159,6 @@ export async function updateContract(
     .catch(translateNumberTaken(input.number));
 }
 
-export interface ContractUpload {
-  fileName: string;
-  content: Buffer;
-}
-
 export function fileRefused(): AppError {
   return new AppError(422, "file_refused", CONTRACT_FILE_TEXT, { file: CONTRACT_FILE_TEXT });
 }
@@ -173,7 +169,7 @@ export async function uploadContractFile(
   context: ActivityContext,
   scope: RecordScope,
   id: string,
-  upload: ContractUpload,
+  upload: FileUpload,
 ): Promise<void> {
   const type = detectFileType(upload.content);
   if (!type) throw fileRefused();

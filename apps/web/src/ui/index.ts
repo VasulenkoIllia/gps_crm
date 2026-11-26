@@ -17,6 +17,7 @@ export { ExternalLink } from "./ExternalLink";
 export { ErrorBoundary } from "./ErrorBoundary";
 export { FactList, type Fact } from "./FactList";
 export { FileInput } from "./FileInput";
+export { FileListInput } from "./FileListInput";
 export { FilterBar } from "./FilterBar";
 export { FilterField } from "./FilterField";
 export { ARCHIVE_FILTER, FilterSelect } from "./FilterSelect";

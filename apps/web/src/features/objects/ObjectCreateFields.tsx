@@ -1,6 +1,9 @@
 import { DeleteOutlined } from "@ant-design/icons";
 import {
   dateText,
+  OBJECT_FILE_HINT,
+  OBJECT_FILE_TEXT,
+  OBJECT_FILES_MAX,
   optionalObjectNameSchema,
   OBJECT_STATUS_META,
   todayKyiv,
@@ -9,12 +12,13 @@ import {
 } from "@gps_crm/shared";
 import { App, Button, Checkbox, Form, Input } from "antd";
 import { useEffect, useRef } from "react";
-import { DictSelect, RemoteSelect, zodRule } from "../../ui";
+import { DictSelect, FileListInput, RemoteSelect, zodRule } from "../../ui";
 import { PastDateField, SensorChoiceField } from "../equipment/EquipmentFields";
 import { useReferenceOptions } from "../references/references.api";
 import { tariffVersionsOf } from "../subscribers/subscriber-form";
 import { searchSubscribers } from "../subscribers/subscribers.api";
 import { TariffFields } from "../subscribers/TariffFields";
+import { OBJECT_FILE_TYPES, objectFileProblem } from "./object-files";
 import { refuseRepeatedAddon, statusFromLabel, useAddonOptions } from "./object-form";
 
 const NOTE_ROWS = 3;
@@ -180,5 +184,20 @@ export function ObjectExtraFields() {
         <Input.TextArea rows={NOTE_ROWS} />
       </Form.Item>
     </>
+  );
+}
+
+// Before the object is made: a wrong file found after it would leave the object without it
+function checkFiles(_: unknown, files: File[] | undefined) {
+  const wrong = (files ?? []).filter((file) => objectFileProblem(file) !== null).map(({ name }) => name);
+  return wrong.length > 0 ? Promise.reject(new Error(`${wrong.join(", ")}: ${OBJECT_FILE_TEXT}`)) : Promise.resolve();
+}
+
+// О2 п. 17 (D93, П28): photos of the place, tables, PDF. They go once the object is made; the card takes more later.
+export function ObjectFilesField() {
+  return (
+    <Form.Item label="Файли" name="files" extra={OBJECT_FILE_HINT} rules={[{ validator: checkFiles }]}>
+      <FileListInput label="Файли" accept={OBJECT_FILE_TYPES} maxCount={OBJECT_FILES_MAX} />
+    </Form.Item>
   );
 }

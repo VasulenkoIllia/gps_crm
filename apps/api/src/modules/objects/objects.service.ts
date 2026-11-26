@@ -29,6 +29,7 @@ import {
   selectTariff,
 } from "../references/index.js";
 import { refreshRollup, requireClientPayer, requireLiveSubscriber } from "../subscribers/index.js";
+import { deleteObjectFiles, removeStoredFiles } from "./objects.files.service.js";
 import { lockObject, lockWorkingObject, objectEvent } from "./objects.helpers.js";
 import { findTariffFact, isAddonOfProgram, type TariffFact } from "./objects.queries.js";
 import * as repo from "./objects.repository.js";
@@ -226,13 +227,14 @@ export async function updateObject(
 }
 
 // П17: a mistake undone. What it let on stays in the journal, and the equipment comes off as if it never went on.
+// Its files go with it (П28), from the disk once the rows are gone for good.
 export async function deleteObject(
-  deps: ObjectDeps,
+  deps: Pick<AppDeps, "db" | "files" | "logger">,
   context: ActivityContext,
   scope: RecordScope,
   id: string,
 ): Promise<void> {
-  await deps.db.$transaction(async (tx) => {
+  const fileKeys = await deps.db.$transaction(async (tx) => {
     const object = await lockObject(tx, id, scope);
     if (object.archivedAt) throw recordArchived();
     const { statuses, devices, sims, closedSensors } = await repo.countHistory(tx, object);
@@ -240,10 +242,13 @@ export async function deleteObject(
       throw new AppError(409, "object_has_history", "Об'єкт уже має історію: його можна лише архівувати");
     }
     await discardEquipment(tx, object, actorIdOf(context));
+    const keys = await deleteObjectFiles(tx, id);
     await repo.deleteObjectRows(tx, id);
     await refreshRollup(tx, object.subscriberId);
     const { name, status, statusFrom, connectedOn, payerId, tariffId, note } = object;
     const snapshot = { name, status, statusFrom, connectedOn, payerId, tariffId, note };
     await recordActivity(tx, context, objectEvent("object.deleted", object, { snapshot }));
+    return keys;
   });
+  await removeStoredFiles(deps, fileKeys);
 }

@@ -62,8 +62,16 @@ const NEW_OBJECT_LABELS = [
   "Дата підключення",
   "Дата встановлення трекера",
   "Підрядник",
+  "Файли",
   "Примітка",
 ];
+// О2 п. 17 (D93): a photo of the place goes with the new object, a table is added on its card
+const PHOTO = {
+  name: "місце встановлення.jpg",
+  mimeType: "image/jpeg",
+  buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]),
+};
+const ACT = { name: "акт.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\nакт") };
 
 async function fillNewObject(page: Page, name: string | null, imei: string, iccid: string): Promise<void> {
   const form = page.getByRole("dialog");
@@ -151,8 +159,15 @@ test.describe.serial("the objects and the equipment", () => {
     await form.getByLabel("Свій тариф об'єкта").uncheck();
     await form.getByRole("button", { name: "Додати послугу" }).click();
     await pick(page, "Послуга", ADDON);
+    // A file taken off the list hands the focus to the one that took its place
+    await form.locator('input[type="file"]').setInputFiles([ACT, PHOTO]);
+    await form.getByRole("button", { name: `Прибрати ${ACT.name}` }).click();
+    await expect(form.getByText(ACT.name)).toHaveCount(0);
+    await expect(form.getByText(PHOTO.name)).toBeVisible();
+    await expect(form.getByRole("button", { name: `Прибрати ${PHOTO.name}` })).toBeFocused();
     await pressInForm(page, "Створити");
     await expect(page.getByRole("heading", { name: OBJECT, exact: true })).toBeVisible();
+    await expect(page.getByText("Об'єкт створено")).toBeVisible();
     await expect(page.getByRole("main")).toContainText(CLIENT);
     await expect(page.getByRole("main")).toContainText(IMEI);
     await expect(page.getByRole("main")).toContainText(shownDate(WEEK_AGO));
@@ -166,6 +181,44 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("row", { name: new RegExp(IMEI) })).toContainText(CONTRACTOR);
     await page.getByRole("tab", { name: "SIM-картки" }).click();
     await expect(page.getByRole("row", { name: new RegExp(ICCID) })).toContainText(OBJECT);
+  });
+
+  test("an object keeps the files of its place: added, opened and taken off on its card", async ({ page }) => {
+    await openObject(page, OBJECT);
+    await page.getByRole("tab", { name: "Файли" }).click();
+    const photo = page.getByRole("row", { name: new RegExp(PHOTO.name) });
+    await expect(photo).toBeVisible();
+    const href = await photo.getByRole("link", { name: PHOTO.name }).getAttribute("href");
+    const opened = await page.request.get(href ?? "");
+    expect(opened.status()).toBe(200);
+    expect(opened.headers()["content-type"]).toBe("image/jpeg");
+    expect(opened.headers()["content-disposition"]).toContain("inline;");
+
+    // Through the button a person presses, so that a button left disabled fails here
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Додати файли" }).click();
+    await (await chooser).setFiles([ACT]);
+    await expect(page.getByText("Додано файлів: 1")).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(ACT.name) })).toBeVisible();
+    // A page is no photo, whatever its name says
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles([{ name: "фото.jpg", mimeType: "image/jpeg", buffer: Buffer.from("<html></html>") }]);
+    await expect(
+      page.getByText(
+        "Не додано жодного файлу: фото.jpg: Завантажте фото, PDF або таблицю Excel .xlsx без макросів, до 20 МБ",
+      ),
+    ).toBeVisible();
+
+    await rowAction(page, ACT.name, "Прибрати");
+    const dialog = page.getByRole("dialog", { name: `Прибрати файл «${ACT.name}»?` });
+    await dialog.getByRole("button", { name: "Прибрати" }).click();
+    await expect(page.getByText("Файл прибрано")).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(ACT.name) })).toHaveCount(0);
+
+    await page.getByRole("tab", { name: "Журнал дій" }).click();
+    await expect(page.getByText("Файл об'єкта прибрано")).toBeVisible();
+    await expect(page.getByText("Завантаження файлу об'єкта").first()).toBeVisible();
   });
 
   test("a form says a tracker is taken, with a way to its object", async ({ page }) => {
@@ -393,7 +446,7 @@ test.describe.serial("the objects and the equipment", () => {
 
       await page.getByRole("row", { name: new RegExp(OBJECT) }).click();
       await expect(pageTabs(page, "Обладнання")).toBeVisible();
-      for (const tab of ["Обладнання", "Послуги", "Історія", "Журнал дій"]) {
+      for (const tab of ["Обладнання", "Послуги", "Файли", "Історія", "Журнал дій"]) {
         await openPageTab(page, tab);
         await expectNoSidewaysScroll(page);
       }

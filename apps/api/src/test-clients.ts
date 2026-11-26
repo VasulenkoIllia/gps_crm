@@ -95,15 +95,25 @@ function multipart(fileName: string, content: Buffer): Buffer {
   return Buffer.concat([Buffer.from(head), content, Buffer.from(`\r\n--${BOUNDARY}--\r\n`)]);
 }
 
+// A form with one file, as a browser sends it, to any route that takes one
+export function uploadFileTo(
+  client: Pick<ClientApi, "app" | "cookie">,
+  path: string,
+  fileName: string,
+  content: Buffer,
+): Promise<LightMyRequestResponse> {
+  return api(client.app, "POST", path, {
+    cookie: client.cookie,
+    headers: { "content-type": `multipart/form-data; boundary=${BOUNDARY}` },
+    payload: multipart(fileName, content),
+  });
+}
+
 export function uploadFile(
   client: Pick<ClientApi, "app" | "cookie">,
   contractId: string,
   fileName: string,
   content: Buffer,
 ): Promise<LightMyRequestResponse> {
-  return api(client.app, "POST", `/contracts/${contractId}/file`, {
-    cookie: client.cookie,
-    headers: { "content-type": `multipart/form-data; boundary=${BOUNDARY}` },
-    payload: multipart(fileName, content),
-  });
+  return uploadFileTo(client, `/contracts/${contractId}/file`, fileName, content);
 }

@@ -98,6 +98,10 @@ export const ACTIVITY_ACTIONS = {
   "object.archived": "Архівування об'єкта",
   "object.restored": "Відновлення об'єкта",
   "object.deleted": "Видалення об'єкта",
+  "object.file_uploaded": "Завантаження файлу об'єкта",
+  "object.file_removed": "Файл об'єкта прибрано",
+  "object.file_viewed": "Перегляд файлу об'єкта",
+  "object.file_downloaded": "Скачування файлу об'єкта",
   "export.completed": "Експорт в Excel",
   "export.downloaded": "Скачування експорту",
   "job.run_requested": "Ручний запуск задачі",
@@ -139,6 +143,8 @@ export const PACKAGE_ITEM_ACTIONS = [
 export const FILE_READ_ACTIONS = [
   "contract.file_viewed",
   "contract.file_downloaded",
+  "object.file_viewed",
+  "object.file_downloaded",
   "export.downloaded",
 ] as const satisfies ActivityAction[];
 

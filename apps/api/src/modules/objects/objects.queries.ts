@@ -273,6 +273,19 @@ export async function findVisibleObjectId(db: DbOrTx, id: string, scope: RecordS
   return row?.id ?? null;
 }
 
+// What a line of the journal about an object needs, for one the person may see
+export async function findObjectLabel(
+  db: DbOrTx,
+  id: string,
+  scope: RecordScope,
+): Promise<{ id: string; name: string; subscriberId: string; isArchived: boolean } | null> {
+  const row = await db.monitoredObject.findFirst({
+    where: { id, ...objectWhere(scope) },
+    select: { id: true, name: true, subscriberId: true, archivedAt: true },
+  });
+  return row && { id: row.id, name: row.name, subscriberId: row.subscriberId, isArchived: row.archivedAt !== null };
+}
+
 export interface ArchiveState {
   batchId: string | null;
   clientName: string | null;

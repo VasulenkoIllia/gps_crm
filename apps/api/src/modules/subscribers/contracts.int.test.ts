@@ -1,5 +1,6 @@
 import { rm } from "node:fs/promises";
 import { addDays, encodeListCursor, todayKyiv, type Contract, type ContractList } from "@gps_crm/shared";
+import ExcelJS from "exceljs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DbClient } from "../../core/db/client.js";
 import { connectTestAppDatabase, connectTestDatabase } from "../../core/db/test-database.js";
@@ -288,10 +289,15 @@ describe("contracts", () => {
       const id = await add();
 
       const script = await upload(id, "договір.pdf", Buffer.from("<script>alert(1)</script>"));
+      const book = new ExcelJS.Workbook();
+      book.addWorksheet("Аркуш");
+      // A table goes to an object (objects.md П28), never to a contract
+      const table = await upload(id, "договір.xlsx", Buffer.from(await book.xlsx.writeBuffer()));
       const picture = await upload(id, "скан.pdf", PNG);
 
       expect(script.statusCode).toBe(422);
       expect(script.json()).toMatchObject({ fieldErrors: { file: FILE_TEXT } });
+      expect(table.statusCode).toBe(422);
       expect(picture.statusCode).toBe(204);
       expect((await readFile(id)).headers["content-type"]).toBe("image/png");
     });

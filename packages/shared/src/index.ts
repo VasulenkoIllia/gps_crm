@@ -13,6 +13,7 @@ export * from "./list-cursor.ts";
 export * from "./list-layouts.ts";
 export * from "./money.ts";
 export * from "./normalize.ts";
+export * from "./object-files.ts";
 export * from "./objects.ts";
 export * from "./payers.ts";
 export * from "./periods.ts";

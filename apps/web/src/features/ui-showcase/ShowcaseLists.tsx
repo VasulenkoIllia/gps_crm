@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FactList,
   FileInput,
+  FileListInput,
   FilterBar,
   FilterSelect,
   Money,
@@ -54,6 +55,7 @@ export function ShowcaseLists() {
   const [search, setSearch] = useState<string>();
   const [remote, setRemote] = useState<string>();
   const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const reset = () => {
     setChoice(undefined);
     setDate(undefined);
@@ -121,6 +123,7 @@ export function ShowcaseLists() {
             onChange={setRemote}
           />
           <FileInput label="Файл" accept=".pdf" value={file} onChange={setFile} />
+          <FileListInput label="Файли" accept=".pdf,.jpg" maxCount={3} value={files} onChange={setFiles} />
         </div>
       </Panel>
 

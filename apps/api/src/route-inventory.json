@@ -438,6 +438,32 @@
   },
   {
     "method": "GET",
+    "url": "/api/v1/objects/:id/files",
+    "access": "can:objects.read"
+  },
+  {
+    "method": "HEAD",
+    "url": "/api/v1/objects/:id/files",
+    "access": "can:objects.read",
+    "derived": true
+  },
+  {
+    "method": "POST",
+    "url": "/api/v1/objects/:id/files",
+    "access": "can:objects.write"
+  },
+  {
+    "method": "GET",
+    "url": "/api/v1/objects/:id/files/:fileId",
+    "access": "can:objects.read"
+  },
+  {
+    "method": "POST",
+    "url": "/api/v1/objects/:id/files/:fileId/remove",
+    "access": "can:objects.write"
+  },
+  {
+    "method": "GET",
     "url": "/api/v1/objects/:id/history",
     "access": "can:objects.read"
   },
