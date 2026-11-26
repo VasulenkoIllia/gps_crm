@@ -16,6 +16,8 @@ export interface ExportOrder {
   filters: Partial<Record<string, string>>;
   sort?: string;
   order?: string;
+  // The columns of the screen in their order (D93, К4, О1)
+  columns?: string[];
 }
 
 export function requestExport(request: ExportOrder): Promise<ExportJob> {

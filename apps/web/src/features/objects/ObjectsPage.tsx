@@ -6,8 +6,18 @@ import { useNavigate } from "react-router";
 import { listRows } from "../../lib/list-rows";
 import { useCan } from "../../lib/session";
 import { chosenCount, useUrlFilters, useUrlSort } from "../../lib/url-filters";
-import { ARCHIVE_FILTER, FilterBar, FilterSelect, ListPage, NoAccess, NothingFound, SearchField } from "../../ui";
+import {
+  ARCHIVE_FILTER,
+  ColumnsButton,
+  FilterBar,
+  FilterSelect,
+  ListPage,
+  NoAccess,
+  NothingFound,
+  SearchField,
+} from "../../ui";
 import { ExportButton } from "../exports/ExportButton";
+import { useListColumns } from "../list-layouts/useListColumns";
 import { useReferenceOptions } from "../references/references.api";
 import { tariffLabel, useManagerOptions } from "../subscribers/subscriber-form";
 import { SubscriberFilter } from "../subscribers/SubscriberFilter";
@@ -154,6 +164,7 @@ function ObjectsScreen() {
     placeholderData: keepPreviousData,
   });
   const rows = useMemo(() => listRows(pages.data, pages.isPlaceholderData), [pages.data, pages.isPlaceholderData]);
+  const layout = useListColumns("objects", OBJECT_COLUMNS);
 
   return (
     <>
@@ -167,13 +178,18 @@ function ObjectsScreen() {
                 Новий об'єкт
               </Button>
             )}
-            <ExportButton request={{ entity: "objects", filters, sort: sort?.key, order: sort?.order }} />
+            <ExportButton
+              request={{ entity: "objects", filters, sort: sort?.key, order: sort?.order, columns: layout.visibleKeys }}
+              isDisabled={layout.isLoading}
+            />
+            <ColumnsButton {...layout.button} />
           </>
         }
         filters={<ListFilters filters={filters} hasFilters={hasFilters} onChange={setFilter} onReset={resetFilters} />}
         table={{
-          rows,
-          columns: OBJECT_COLUMNS,
+          rows: layout.isLoading ? undefined : rows,
+          columns: layout.columns,
+          onColumnMove: layout.onColumnMove,
           rowKey: "id",
           error: pages.error,
           empty: hasFilters ? <NothingFound onReset={resetFilters} q={filters.q} /> : "Об'єктів ще немає",

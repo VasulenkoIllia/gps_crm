@@ -109,15 +109,27 @@ describe("exports to Excel", () => {
     expect(file.statusCode).toBe(200);
     expect(file.headers["content-disposition"]).toContain("attachment");
     const [header, first, second] = await readSheet(file);
-    expect(header?.slice(0, 3)).toEqual(["ID", "Старий номер", "Назва"]);
-    expect(first?.slice(1, 3)).toEqual(["С-1", "'=SUM(A1) Формула"]);
-    expect(typeof first?.[0]).toBe("number");
-    expect(first?.at(-1)).toBeInstanceOf(Date);
-    expect(second?.[2]).toBe("Клієнт");
+    expect(header?.slice(0, 5)).toEqual(["Назва", "ЄДРПОУ / ІПН", "Створено", "ID", "Старий номер"]);
+    expect(first?.[0]).toBe("'=SUM(A1) Формула");
+    expect(first?.[2]).toBeInstanceOf(Date);
+    expect(typeof first?.[3]).toBe("number");
+    expect(first?.[4]).toBe("С-1");
+    expect(second?.[0]).toBe("Клієнт");
 
     const [completed] = await journal("export.completed");
     expect(facts(completed)).toMatchObject({ list: "Клієнти", rowCount: 2, filters: "Тип: Фізична особа (B2C)" });
     expect(facts((await journal("export.downloaded"))[0])).toMatchObject({ list: "Клієнти" });
+  });
+
+  it("puts the columns in the order of the screen of the person, without the hidden ones", async () => {
+    await client.createClient({ name: "Клієнт у порядку" });
+
+    const job = await request({ entity: "subscribers", filters: {}, columns: ["manager", "name", "code"] });
+    await runQueued();
+
+    const [header, ...rows] = await readSheet(await client.call("GET", `/exports/${job.id}/file`));
+    expect(header).toEqual(["Менеджер", "Назва", "ЄДРПОУ / ІПН", "ID", "Старий номер"]);
+    expect(rows.map((row) => row[1])).toContain("Клієнт у порядку");
   });
 
   it("takes the contracts with the filters of their list and their own day", async () => {

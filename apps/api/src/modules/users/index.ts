@@ -16,4 +16,4 @@ export {
 export type { AuthTokenType } from "./users.repository.js";
 export { confirmPassword, deliverLink, ensureFirstAdmin, tooManyAttempts } from "./users.service.js";
 
-export const OWNED_TABLES = ["users", "auth_tokens"];
+export const OWNED_TABLES = ["users", "auth_tokens", "user_list_layouts"];

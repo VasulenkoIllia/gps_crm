@@ -15,6 +15,7 @@ import { useCan } from "../../lib/session";
 import { chosenCount, useUrlFilters, useUrlSort } from "../../lib/url-filters";
 import {
   ARCHIVE_FILTER,
+  ColumnsButton,
   DateTimeText,
   EntityLink,
   FilterBar,
@@ -28,6 +29,7 @@ import {
   type DataTableColumn,
 } from "../../ui";
 import { ExportButton } from "../exports/ExportButton";
+import { useListColumns } from "../list-layouts/useListColumns";
 import { useReferenceOptions } from "../references/references.api";
 import { tariffLabel, useManagerOptions } from "./subscriber-form";
 import { SubscriberCreateDrawer } from "./SubscriberCreateDrawer";
@@ -43,7 +45,7 @@ const SEARCH_HINT = "Назва, ID, старий номер, ЄДРПОУ, те
 const STATUS_OPTIONS = Object.entries(SUBSCRIBER_STATUS_FILTER_META).map(([value, { label }]) => ({ value, label }));
 const TYPE_OPTIONS = Object.entries(SUBSCRIBER_TYPES).map(([value, label]) => ({ value, label }));
 
-const COLUMNS: DataTableColumn<SubscriberListItem>[] = [
+export const SUBSCRIBER_COLUMNS: DataTableColumn<SubscriberListItem>[] = [
   {
     title: "Назва",
     key: "name",
@@ -106,7 +108,7 @@ const COLUMNS: DataTableColumn<SubscriberListItem>[] = [
       </span>
     ),
   },
-  { title: "Менеджер", dataIndex: "managerName" },
+  { title: "Менеджер", key: "manager", dataIndex: "managerName" },
 ];
 
 interface ListFiltersProps {
@@ -215,6 +217,7 @@ function SubscribersScreen() {
     placeholderData: keepPreviousData,
   });
   const rows = useMemo(() => listRows(pages.data, pages.isPlaceholderData), [pages.data, pages.isPlaceholderData]);
+  const layout = useListColumns("subscribers", SUBSCRIBER_COLUMNS);
 
   return (
     <>
@@ -228,13 +231,24 @@ function SubscribersScreen() {
                 Новий клієнт
               </Button>
             )}
-            <ExportButton request={{ entity: "subscribers", filters, sort: sort?.key, order: sort?.order }} />
+            <ExportButton
+              request={{
+                entity: "subscribers",
+                filters,
+                sort: sort?.key,
+                order: sort?.order,
+                columns: layout.visibleKeys,
+              }}
+              isDisabled={layout.isLoading}
+            />
+            <ColumnsButton {...layout.button} />
           </>
         }
         filters={<ListFilters filters={filters} hasFilters={hasFilters} onChange={setFilter} onReset={resetFilters} />}
         table={{
-          rows,
-          columns: COLUMNS,
+          rows: layout.isLoading ? undefined : rows,
+          columns: layout.columns,
+          onColumnMove: layout.onColumnMove,
           rowKey: "id",
           error: pages.error,
           empty: hasFilters ? <NothingFound onReset={resetFilters} q={filters.q} /> : "Клієнтів ще немає",

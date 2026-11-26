@@ -1,6 +1,7 @@
 export { BrandMark } from "./BrandMark";
 export { Code, DigitsText } from "./Code";
 export { ConfirmAction } from "./ConfirmAction";
+export { ColumnsButton, type ColumnChoice, type ColumnsButtonProps } from "./ColumnsButton";
 export { CopyButton } from "./CopyButton";
 export { DataTable, type DataTableColumn, type TableSort } from "./DataTable";
 export { DateFilter } from "./DateFilter";

@@ -7,10 +7,10 @@ import { listContracts, listSubscribers } from "../subscribers/index.js";
 import {
   CONTRACT_COLUMNS,
   DEVICE_COLUMNS,
-  OBJECT_COLUMNS,
+  objectColumns,
   SENSOR_COLUMNS,
   SIM_COLUMNS,
-  SUBSCRIBER_COLUMNS,
+  subscriberColumns,
   type Cell,
   type Column,
 } from "./exports.columns.js";
@@ -46,14 +46,14 @@ export function exportSheet(db: DbOrTx, request: ExportRequest, scope: RecordSco
   const limit = BATCH_SIZE;
   switch (request.entity) {
     case "subscribers": {
-      const { filters, sort, order } = request;
-      return sheetOf(request, SUBSCRIBER_COLUMNS, (cursor) =>
+      const { filters, sort, order, columns } = request;
+      return sheetOf(request, subscriberColumns(columns), (cursor) =>
         listSubscribers(db, { ...filters, sort, order, cursor, limit }, scope),
       );
     }
     case "objects": {
-      const { filters, sort, order } = request;
-      return sheetOf(request, OBJECT_COLUMNS, (cursor) =>
+      const { filters, sort, order, columns } = request;
+      return sheetOf(request, objectColumns(columns), (cursor) =>
         listObjects(db, { ...filters, sort, order, cursor, limit }, scope),
       );
     }

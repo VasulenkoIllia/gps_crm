@@ -3,6 +3,7 @@ import {
   CONTRACT_STATUS_META,
   DEVICE_OWNERSHIPS,
   DEVICE_STATUS_META,
+  LIST_COLUMNS,
   OBJECT_STATUS_META,
   SIM_STATUS_META,
   subscriberStatusMeta,
@@ -11,10 +12,12 @@ import {
   type Contract,
   type DeviceRow,
   type EquipmentPlace,
+  type ObjectColumnKey,
   type ObjectListItem,
   type SensorRow,
   type SimRow,
   type StatusMeta,
+  type SubscriberColumnKey,
   type SubscriberListItem,
 } from "@gps_crm/shared";
 
@@ -57,41 +60,77 @@ const TEXT_WIDTH = 20;
 const DATE_WIDTH = 14;
 const COUNT_WIDTH = 10;
 
-// П2: the columns of the screen and the service ones, the client's ID and old number and the dates
-export const SUBSCRIBER_COLUMNS: Column<SubscriberListItem>[] = [
-  { header: "ID", width: CODE_WIDTH, value: (row) => row.code },
-  { header: "Старий номер", width: CODE_WIDTH, value: (row) => row.legacyCode },
-  { header: "Назва", width: NAME_WIDTH, value: (row) => row.name },
-  { header: "ЄДРПОУ / ІПН", width: CODE_WIDTH, value: (row) => row.taxId },
-  { header: "Тип", width: TEXT_WIDTH, value: (row) => SUBSCRIBER_TYPES[row.type] },
-  {
-    header: "Статус",
-    width: TEXT_WIDTH,
-    value: (row) => subscriberStatusMeta(row.status, row.objectsTotal, row.isArchived).label,
-  },
-  { header: "Програма", width: TEXT_WIDTH, value: (row) => row.programName },
-  { header: "Тариф", width: TEXT_WIDTH, value: (row) => row.tariffName },
-  { header: "Активних об'єктів", width: COUNT_WIDTH, value: (row) => row.objectsActive },
-  { header: "Усього об'єктів", width: COUNT_WIDTH, value: (row) => row.objectsTotal },
-  { header: "Менеджер", width: TEXT_WIDTH, value: (row) => row.managerName },
-  { header: "Створено", width: DATE_WIDTH, isDate: true, value: (row) => dayOf(row.createdAt) },
-];
+// The columns of Excel under one column of the screen: the file goes in the order the person sees, without what they
+// hid (D93, К4, О1). Without a choice, the standard order of the screen.
+type ColumnGroups<K extends string, T> = Record<K, Column<T>[]>;
 
-export const OBJECT_COLUMNS: Column<ObjectListItem>[] = [
-  { header: "Назва", width: NAME_WIDTH, value: (row) => row.name },
-  { header: "ID клієнта", width: CODE_WIDTH, value: (row) => row.subscriberCode },
-  { header: "Клієнт", width: NAME_WIDTH, value: (row) => row.subscriberName },
-  { header: "Програма", width: TEXT_WIDTH, value: (row) => row.programName },
-  { header: "Тариф", width: TEXT_WIDTH, value: (row) => row.tariffName },
-  { header: "Власний тариф", width: COUNT_WIDTH, value: (row) => yesNo(row.hasOwnTariff) },
-  { header: "Послуги", width: TEXT_WIDTH, value: (row) => row.addonNames.join(", ") || null },
-  { header: "Модель трекера", width: TEXT_WIDTH, value: (row) => row.modelName },
-  { header: "IMEI", width: NUMBER_WIDTH, value: (row) => row.imei },
-  { header: "Статус", width: TEXT_WIDTH, value: (row) => statusOf(OBJECT_STATUS_META[row.status], row.isArchived) },
-  { header: "Статус з", width: DATE_WIDTH, isDate: true, value: (row) => excelDate(row.statusFrom) },
-  { header: "Дата підключення", width: DATE_WIDTH, isDate: true, value: (row) => excelDate(row.connectedOn) },
-  { header: "Створено", width: DATE_WIDTH, isDate: true, value: (row) => dayOf(row.createdAt) },
-];
+function columnsIn<K extends string, T>(groups: ColumnGroups<K, T>, keys: readonly K[]): Column<T>[] {
+  return keys.flatMap((key) => groups[key]);
+}
+
+// П2: the columns of the screen and the service ones, the client's ID and old number and the dates
+const SUBSCRIBER_GROUPS: ColumnGroups<SubscriberColumnKey, SubscriberListItem> = {
+  name: [
+    { header: "Назва", width: NAME_WIDTH, value: (row) => row.name },
+    { header: "ЄДРПОУ / ІПН", width: CODE_WIDTH, value: (row) => row.taxId },
+  ],
+  createdAt: [{ header: "Створено", width: DATE_WIDTH, isDate: true, value: (row) => dayOf(row.createdAt) }],
+  code: [
+    { header: "ID", width: CODE_WIDTH, value: (row) => row.code },
+    { header: "Старий номер", width: CODE_WIDTH, value: (row) => row.legacyCode },
+  ],
+  type: [{ header: "Тип", width: TEXT_WIDTH, value: (row) => SUBSCRIBER_TYPES[row.type] }],
+  status: [
+    {
+      header: "Статус",
+      width: TEXT_WIDTH,
+      value: (row) => subscriberStatusMeta(row.status, row.objectsTotal, row.isArchived).label,
+    },
+  ],
+  tariff: [
+    { header: "Програма", width: TEXT_WIDTH, value: (row) => row.programName },
+    { header: "Тариф", width: TEXT_WIDTH, value: (row) => row.tariffName },
+  ],
+  objects: [
+    { header: "Активних об'єктів", width: COUNT_WIDTH, value: (row) => row.objectsActive },
+    { header: "Усього об'єктів", width: COUNT_WIDTH, value: (row) => row.objectsTotal },
+  ],
+  manager: [{ header: "Менеджер", width: TEXT_WIDTH, value: (row) => row.managerName }],
+};
+
+const OBJECT_GROUPS: ColumnGroups<ObjectColumnKey, ObjectListItem> = {
+  name: [{ header: "Назва", width: NAME_WIDTH, value: (row) => row.name }],
+  subscriber: [
+    { header: "ID клієнта", width: CODE_WIDTH, value: (row) => row.subscriberCode },
+    { header: "Клієнт", width: NAME_WIDTH, value: (row) => row.subscriberName },
+  ],
+  program: [{ header: "Програма", width: TEXT_WIDTH, value: (row) => row.programName }],
+  tariff: [
+    { header: "Тариф", width: TEXT_WIDTH, value: (row) => row.tariffName },
+    { header: "Власний тариф", width: COUNT_WIDTH, value: (row) => yesNo(row.hasOwnTariff) },
+    { header: "Послуги", width: TEXT_WIDTH, value: (row) => row.addonNames.join(", ") || null },
+  ],
+  device: [
+    { header: "Модель трекера", width: TEXT_WIDTH, value: (row) => row.modelName },
+    { header: "IMEI", width: NUMBER_WIDTH, value: (row) => row.imei },
+  ],
+  status: [
+    { header: "Статус", width: TEXT_WIDTH, value: (row) => statusOf(OBJECT_STATUS_META[row.status], row.isArchived) },
+    { header: "Статус з", width: DATE_WIDTH, isDate: true, value: (row) => excelDate(row.statusFrom) },
+  ],
+  connectedOn: [
+    { header: "Дата підключення", width: DATE_WIDTH, isDate: true, value: (row) => excelDate(row.connectedOn) },
+  ],
+  createdAt: [{ header: "Створено", width: DATE_WIDTH, isDate: true, value: (row) => dayOf(row.createdAt) }],
+};
+
+export function subscriberColumns(keys: readonly SubscriberColumnKey[] = LIST_COLUMNS.subscribers) {
+  return columnsIn(SUBSCRIBER_GROUPS, keys);
+}
+
+export function objectColumns(keys: readonly ObjectColumnKey[] = LIST_COLUMNS.objects) {
+  return columnsIn(OBJECT_GROUPS, keys);
+}
 
 // Where a piece of equipment stands, as the column «Де встановлено» of the screen, split for a sheet
 function placeColumns<T extends { place: EquipmentPlace | null }>(): Column<T>[] {

@@ -58,7 +58,7 @@ const CLIENT_COLUMN: DataTableColumn<ObjectListItem> = {
 };
 
 const DETAIL_COLUMNS: DataTableColumn<ObjectListItem>[] = [
-  { title: "Програма", dataIndex: "programName" },
+  { title: "Програма", key: "program", dataIndex: "programName" },
   {
     title: "Тариф і послуги",
     key: "tariff",

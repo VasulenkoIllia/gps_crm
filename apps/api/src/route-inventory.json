@@ -300,6 +300,48 @@
     "beforeTwoFactor": true
   },
   {
+    "method": "DELETE",
+    "url": "/api/v1/me/list-layouts/objects",
+    "access": "can:objects.read"
+  },
+  {
+    "method": "GET",
+    "url": "/api/v1/me/list-layouts/objects",
+    "access": "can:objects.read"
+  },
+  {
+    "method": "HEAD",
+    "url": "/api/v1/me/list-layouts/objects",
+    "access": "can:objects.read",
+    "derived": true
+  },
+  {
+    "method": "PUT",
+    "url": "/api/v1/me/list-layouts/objects",
+    "access": "can:objects.read"
+  },
+  {
+    "method": "DELETE",
+    "url": "/api/v1/me/list-layouts/subscribers",
+    "access": "can:subscribers.read"
+  },
+  {
+    "method": "GET",
+    "url": "/api/v1/me/list-layouts/subscribers",
+    "access": "can:subscribers.read"
+  },
+  {
+    "method": "HEAD",
+    "url": "/api/v1/me/list-layouts/subscribers",
+    "access": "can:subscribers.read",
+    "derived": true
+  },
+  {
+    "method": "PUT",
+    "url": "/api/v1/me/list-layouts/subscribers",
+    "access": "can:subscribers.read"
+  },
+  {
     "method": "POST",
     "url": "/api/v1/me/password",
     "access": "authenticated"

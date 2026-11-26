@@ -71,7 +71,11 @@ export async function apiPost<T>(path: string, schema: Parser<T>, body?: unknown
 }
 
 // For the answers with no body
-export async function apiSend(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<void> {
+export async function apiSend(
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
+  path: string,
+  body?: unknown,
+): Promise<void> {
   await apiFetch(`${API_BASE}${path}`, writeInit(method, body));
 }
 

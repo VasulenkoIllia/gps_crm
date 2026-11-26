@@ -573,6 +573,27 @@ a {
   cursor: pointer;
 }
 
+/* The place a dragged header lands on (D93, К4, О1) */
+.ant-table-thead > tr > th.table-column-drop {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.columns-menu {
+  display: grid;
+  gap: 8px;
+}
+
+.columns-menu .ant-checkbox-wrapper {
+  min-height: 32px;
+  align-items: center;
+}
+
+@media (max-width: 767px) {
+  .columns-menu .ant-checkbox-wrapper {
+    min-height: 44px;
+  }
+}
+
 /* Two columns where there is room: on one column the tabs start below the first screen */
 @media (min-width: 992px) {
   .detail-facts .fact-list {

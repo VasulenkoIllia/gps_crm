@@ -1,10 +1,13 @@
 import {
   LINK_DELIVERY,
+  resolveListLayout,
   USER_STATUS,
   type CurrentUser,
   type InvitationAccept,
   type InvitationInput,
+  type LayoutList,
   type LinkDelivery,
+  type ListLayout,
   type ProfileUpdate,
   type ReinviteInput,
   type UserStatus,
@@ -289,3 +292,11 @@ export async function ensureFirstAdmin(
     return true;
   });
 }
+
+// D93, К4 і О1: a view of one person, so the journal does not hear of it
+export async function readListLayout(db: DbOrTx, userId: string, list: LayoutList): Promise<ListLayout> {
+  return resolveListLayout(list, await repo.findListLayout(db, userId, list));
+}
+
+export const saveListLayout = repo.saveListLayout;
+export const resetListLayout = repo.deleteListLayout;

@@ -1,4 +1,4 @@
-import type { RoleKey, UserStatus } from "@gps_crm/shared";
+import type { LayoutList, ListLayout, RoleKey, UserStatus } from "@gps_crm/shared";
 import type { DbOrTx } from "../../core/db/client.js";
 import type { AuthTokenType } from "../../generated/prisma/client.js";
 
@@ -102,4 +102,26 @@ export async function claimTokenAttempt(db: DbOrTx, id: string, maxAttempts: num
 export async function deleteDeadTokens(db: DbOrTx): Promise<number> {
   const { count } = await db.authToken.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   return count;
+}
+
+export async function findListLayout(db: DbOrTx, userId: string, list: LayoutList): Promise<ListLayout | null> {
+  const row = await db.userListLayout.findUnique({
+    where: { userId_list: { userId, list } },
+    select: { columnOrder: true, hiddenColumns: true },
+  });
+  return row && { order: row.columnOrder, hidden: row.hiddenColumns };
+}
+
+// The last save wins: it is one person's view, and the screen sends the whole of it every time
+export async function saveListLayout(db: DbOrTx, userId: string, list: LayoutList, layout: ListLayout): Promise<void> {
+  const data = { columnOrder: layout.order, hiddenColumns: layout.hidden };
+  await db.userListLayout.upsert({
+    where: { userId_list: { userId, list } },
+    create: { userId, list, ...data },
+    update: data,
+  });
+}
+
+export async function deleteListLayout(db: DbOrTx, userId: string, list: LayoutList): Promise<void> {
+  await db.userListLayout.deleteMany({ where: { userId, list } });
 }

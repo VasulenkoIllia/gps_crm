@@ -150,9 +150,32 @@ model User {
   permissionOverrides UserPermissionOverride[]
   managedSubscribers  Subscriber[]
   exportJobs          ExportJob[]
+  listLayouts         UserListLayout[]
 
   @@index([roleId])
   @@map("users")
+}
+
+enum LayoutList {
+  subscribers
+  objects
+
+  @@map("layout_list")
+}
+
+// A person's own order and hidden columns of a list (D93, К4, О1). No row: the standard view. The keys are checked by
+// the API against the columns of the list (LIST_COLUMNS in packages/shared), a key the list has lost is skipped on read.
+model UserListLayout {
+  userId        String     @map("user_id") @db.Uuid
+  list          LayoutList
+  columnOrder   String[]   @map("column_order")
+  hiddenColumns String[]   @map("hidden_columns")
+  updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([userId, list])
+  @@map("user_list_layouts")
 }
 
 // The cookie holds a random token, the table only its hash: a dump opens no session
