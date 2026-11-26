@@ -388,6 +388,18 @@ describe("clients", () => {
       expect(await names(`q=${encodeURIComponent("%")}`)).toEqual([]);
     });
 
+    // D93, К1: any part of the ID, from 3 characters with a digit, as a name by any part of it
+    it("finds a client by any part of its ID", async () => {
+      await client.createClient({ name: "Старий", code: "F7001" });
+      await client.createClient({ name: "Новий", code: "F70001" });
+      await client.createClient({ name: "Юнітрек", code: "U10001" });
+
+      expect(await names("q=f70")).toEqual(["Новий", "Старий"]);
+      expect(await names("q=1000")).toEqual(["Юнітрек"]);
+      expect(await names(`q=${encodeURIComponent("F 700")}`)).toEqual(["Новий", "Старий"]);
+      expect(await names("q=70")).toEqual([]);
+    });
+
     it("does not search a name by fewer than 3 letters", async () => {
       await client.createClient({ name: "Обрій" });
 

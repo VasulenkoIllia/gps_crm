@@ -25,10 +25,22 @@ export function normalizeSubscriberCode(text: string): string {
   return text.replace(/\s+/g, "").replace(/[a-z]/g, (letter) => letter.toUpperCase());
 }
 
-// The ID a search query is, or null: the query then looks for something else
+// The ID a query is, or null: the query then looks for something else
 export function subscriberCodeOf(text: string): string | null {
   const code = normalizeSubscriberCode(text);
   return CODE_FORMAT.test(code) ? code : null;
+}
+
+// D93, К1 (owner, 26.11.2026): a search finds a client by any part of its ID, as a name by any part of it. From 3 characters
+// and with a digit, so a short word of a name does not read every ID: the end of the letters and the start of the number
+// at most, «F70», «0001», as any piece of an ID is
+export const CODE_SEARCH_MIN = 3;
+const CODE_PART_FORMAT = /^[A-Z]{0,3}\d{1,15}$/;
+
+// The part of an ID a search query is, or null
+export function subscriberCodePartOf(text: string): string | null {
+  const part = normalizeSubscriberCode(text);
+  return part.length >= CODE_SEARCH_MIN && CODE_PART_FORMAT.test(part) ? part : null;
 }
 
 export const subscriberCodeSchema = z

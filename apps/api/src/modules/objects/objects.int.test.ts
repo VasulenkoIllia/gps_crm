@@ -291,6 +291,8 @@ describe("objects", () => {
       expect(await names(`q=${iccid}`)).toEqual(["Вантажівка"]);
       expect(await names("q=1234567")).toEqual(["Вантажівка"]);
       expect(await names(`q=${code}`)).toHaveLength(2);
+      // D93, К1: a part of the ID of the client too
+      expect(await names(`q=${code.slice(0, 3)}`)).toHaveLength(2);
     });
 
     it("filters by what the object stands on", async () => {

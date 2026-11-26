@@ -3,7 +3,7 @@ import {
   encodeListCursor,
   normalizeName,
   reverseDigits,
-  subscriberCodeOf,
+  subscriberCodePartOf,
   type ObjectCount,
   type ObjectCountQuery,
   type ObjectList,
@@ -109,23 +109,28 @@ async function devicesByNumber(db: DbOrTx, digits: string): Promise<string[]> {
 }
 
 async function clientsByText(db: DbOrTx, text: string): Promise<string[]> {
-  const code = subscriberCodeOf(text);
+  // D93, К1: any part of the ID, as in the list of clients
+  const codePart = subscriberCodePartOf(text);
   const name = normalizeName(text);
-  const nameNorm = { contains: escapeLike(name) };
+  // Live and archived clients both, by the partial index of each: without the archive in the condition neither index
+  // applies and the lookup read every client, 200 ms on the seed of 1M (D84). The same for a name and an ID.
+  const liveAndArchived = (where: Prisma.SubscriberWhereInput): Prisma.SubscriberWhereInput[] => [
+    { ...where, archivedAt: null },
+    { ...where, archivedAt: { not: null } },
+  ];
   const matches: Prisma.SubscriberWhereInput[] = [
-    ...(code ? [{ code }] : []),
-    // Live and archived clients both, by the partial index of each: without the archive in the condition neither index
-    // applies and the lookup read every client, 200 ms on the seed of 1M (D84)
-    ...(name.length >= MIN_NAME_SEARCH
-      ? [
-          { nameNorm, archivedAt: null },
-          { nameNorm, archivedAt: { not: null } },
-        ]
-      : []),
+    ...(codePart ? liveAndArchived({ code: { contains: codePart } }) : []),
+    ...(name.length >= MIN_NAME_SEARCH ? liveAndArchived({ nameNorm: { contains: escapeLike(name) } }) : []),
   ];
   // Prisma reads an empty OR as no condition at all
   if (matches.length === 0) return [];
-  const rows = await db.subscriber.findMany({ where: { OR: matches }, take: MATCHES_MAX, select: { id: true } });
+  // D93, К1: a part of an ID may match thousands of clients; in the order of IDs the one typed whole is among the first
+  const rows = await db.subscriber.findMany({
+    where: { OR: matches },
+    orderBy: { codeSort: "asc" },
+    take: MATCHES_MAX,
+    select: { id: true },
+  });
   return rows.map((row) => row.id);
 }
 

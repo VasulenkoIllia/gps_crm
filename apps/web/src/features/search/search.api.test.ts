@@ -65,4 +65,9 @@ describe("the sections of the search", () => {
       null,
     ]);
   });
+
+  // D93, К1: a part of an ID orders the group by ID, and the whole list the same way
+  it("opens the whole list by ID for a part of one", () => {
+    expect(sectionsOf(result, "f70")[0]?.moreTo).toBe("/subscribers?q=f70&sort=code&order=asc");
+  });
 });

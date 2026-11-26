@@ -6,7 +6,7 @@ import {
   encodeListCursor,
   isContractExpiring,
   normalizeName,
-  subscriberCodeOf,
+  subscriberCodePartOf,
   type Contract,
   type ContractList,
   type ContractListQuery,
@@ -87,9 +87,10 @@ async function searchWhere(db: DbOrTx, text: string, scope: RecordScope): Promis
   const like = escapeLike(norm);
   const isDigits = DIGITS_ONLY.test(text);
   const isLong = norm.length >= MIN_NAME_SEARCH;
-  const code = subscriberCodeOf(text);
+  // D93, К1: any part of the ID, as in the list of clients
+  const codePart = subscriberCodePartOf(text);
   const clientWhere: Prisma.SubscriberWhereInput[] = [
-    ...(code ? [{ code }] : []),
+    ...(codePart ? [{ code: { contains: codePart } }] : []),
     ...(isLong ? [{ nameNorm: { contains: like } }] : []),
   ];
   const payerWhere: Prisma.PayerWhereInput[] = [
@@ -103,6 +104,8 @@ async function searchWhere(db: DbOrTx, text: string, scope: RecordScope): Promis
       ? []
       : db.subscriber.findMany({
           where: { ...subscriberWhere(scope), archivedAt: null, OR: clientWhere },
+          // D93, К1: a part of an ID may match thousands of clients; in the order of IDs the one typed whole comes first
+          orderBy: { codeSort: "asc" },
           take: PARTY_MATCHES_MAX,
           select: { id: true },
         }),

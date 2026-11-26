@@ -5,6 +5,7 @@ import {
   normalizePhone,
   reverseDigits,
   subscriberCodeOf,
+  subscriberCodePartOf,
   type DuplicateField,
   type DuplicateList,
   type DuplicatesQuery,
@@ -84,6 +85,12 @@ async function matchingEquipment(db: DbOrTx, digits: string): Promise<string[]> 
   return [...new Set(clients.flatMap((row) => (row.object ? [row.object.subscriberId] : [])))];
 }
 
+// D93, К1: any part of the ID, by the trigram index of `code` (an ID has only Latin letters and digits, nothing to escape)
+function codeWhere(text: string): Where[] {
+  const part = subscriberCodePartOf(text);
+  return part ? [{ code: { contains: part } }] : [];
+}
+
 async function digitSearch(db: DbOrTx, text: string): Promise<Where> {
   const digits = text.replace(/\D/g, "");
   const reversed = reverseDigits(digits);
@@ -97,10 +104,9 @@ async function digitSearch(db: DbOrTx, text: string): Promise<Where> {
         ])
       : [[], []];
   const owners = [...phones, ...equipment];
-  const code = subscriberCodeOf(digits);
   const matches: Where[] = [
     { taxId: { startsWith: digits } },
-    ...(code ? [{ code }] : []),
+    ...codeWhere(digits),
     ...(owners.length > 0 ? [{ id: { in: owners } }] : []),
   ];
   return { OR: matches };
@@ -110,9 +116,8 @@ async function searchWhere(db: DbOrTx, text: string): Promise<Where> {
   if (text.includes("@")) return { id: { in: await matchingContacts(db, { email: text.toLowerCase() }) } };
   if (PHONE_LIKE.test(text)) return digitSearch(db, text);
   const name = normalizeName(text);
-  const code = subscriberCodeOf(text);
   const byName: Where[] = name.length >= MIN_NAME_SEARCH ? [{ nameNorm: { contains: escapeLike(name) } }] : [];
-  const matches: Where[] = [...(code ? [{ code }] : []), ...byName];
+  const matches: Where[] = [...codeWhere(text), ...byName];
   return matches.length > 0 ? { OR: matches } : NOTHING;
 }
 

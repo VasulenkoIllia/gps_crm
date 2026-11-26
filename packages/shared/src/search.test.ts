@@ -19,7 +19,8 @@ describe("the global search", () => {
     expect(searchTooShortText(undefined)).toBeNull();
     expect(searchTooShortText("аб")).toBe("Введіть щонайменше 3 символи");
     expect(searchTooShortText("а   б")).toBeNull();
-    expect(searchTooShortText("123")).toBe("Введіть щонайменше 4 цифри");
+    expect(searchTooShortText("12")).toBe("Введіть щонайменше 3 цифри");
+    expect(searchTooShortText("123")).toBeNull();
     expect(searchTooShortText("тягач")).toBeNull();
   });
 });

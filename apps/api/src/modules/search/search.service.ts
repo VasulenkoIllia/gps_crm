@@ -1,6 +1,7 @@
 import {
   isNumberQuery,
   SEARCH_GROUP_SIZE,
+  subscriberCodePartOf,
   type ClientHit,
   type DeviceHit,
   type DeviceRow,
@@ -87,6 +88,8 @@ function simHit(row: SimRow): SimHit {
 
 const page = { limit: SEARCH_GROUP_SIZE };
 const byName = { ...page, sort: "name", order: "asc" } as const;
+// D93, К1: a part of an ID finds many clients, so the ID typed whole comes first: F7001 before F70010
+const byCode = { ...page, sort: "code", order: "asc" } as const;
 
 async function readGroups(db: DbOrTx, query: SearchQuery, scopes: SearchScopes): Promise<SearchResult> {
   const { q } = query;
@@ -95,9 +98,10 @@ async function readGroups(db: DbOrTx, query: SearchQuery, scopes: SearchScopes):
   const isNumber = isNumberQuery(q);
   const { clients, objects, hasEquipment } = scopes;
   const canSeeEquipment = hasEquipment && isNumber;
+  const clientOrder = subscriberCodePartOf(q) ? byCode : byName;
   return {
     clients: await groupOf(
-      (archived) => listSubscribers(db, { q, archived, ...byName }, clients),
+      (archived) => listSubscribers(db, { q, archived, ...clientOrder }, clients),
       clientHit,
       withArchive,
     ),

@@ -5,6 +5,7 @@ import {
   SUBSCRIBER_TYPE_KEYS,
   SUBSCRIBER_TYPES,
   subscriberCodeOf,
+  subscriberCodePartOf,
   subscriberCodeSchema,
   subscriberCodeSortKey,
 } from "./id-series.ts";
@@ -103,5 +104,19 @@ describe("the ID of a client", () => {
     expect(subscriberCodeOf("1001")).toBe("1001");
     expect(subscriberCodeOf("Агро")).toBeNull();
     expect(subscriberCodeOf("123")).toBeNull();
+  });
+
+  // D93, К1: any part of an ID, from 3 characters with a digit
+  it("is the part of an ID a search query is", () => {
+    expect(subscriberCodePartOf("f70")).toBe("F70");
+    expect(subscriberCodePartOf("U 100")).toBe("U100");
+    expect(subscriberCodePartOf("001")).toBe("001");
+    expect(subscriberCodePartOf("U10001")).toBe("U10001");
+    expect(subscriberCodePartOf("10")).toBeNull();
+    expect(subscriberCodePartOf("Agro")).toBeNull();
+    expect(subscriberCodePartOf("Агро1")).toBeNull();
+    expect(subscriberCodePartOf("F7-001")).toBeNull();
+    expect(subscriberCodePartOf("Sky2 Group")).toBeNull();
+    expect(subscriberCodePartOf("1".repeat(16))).toBeNull();
   });
 });

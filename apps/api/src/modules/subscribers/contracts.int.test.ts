@@ -200,6 +200,8 @@ describe("contracts", () => {
     expect(await numbers(`q=${encodeURIComponent("дг-7")}`)).toEqual(["ДГ-777"]);
     expect(await numbers(`q=${encodeURIComponent("обрій")}`)).toEqual(["ДГ-777"]);
     expect(await numbers("q=f9005")).toEqual(["ДГ-777"]);
+    // D93, К1: a part of the ID too
+    expect(await numbers("q=900")).toEqual(["ДГ-777"]);
     expect(await numbers(`q=${(await client.createClient()).code}`)).toEqual([]);
     expect(await numbers("q=1234")).toEqual(["ДГ-777"]);
     expect(await numbers(`subscriberId=${company.id}`)).toEqual(["ДГ-777"]);

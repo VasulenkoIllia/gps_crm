@@ -155,6 +155,8 @@ describe("schema invariants", () => {
     ["subscribers_status_type_idx", "WHERE (archived_at IS NULL)"],
     ["subscribers_archived_name_norm_id_idx", "WHERE (archived_at IS NOT NULL)"],
     ["subscribers_name_norm_trgm_idx", "gin_trgm_ops"],
+    ["subscribers_code_trgm_idx", "WHERE (archived_at IS NULL)"],
+    ["subscribers_archived_code_trgm_idx", "WHERE (archived_at IS NOT NULL)"],
     ["subscribers_tax_id_idx", "text_pattern_ops"],
     ["subscribers_crm_url_idx", "WHERE (crm_url IS NOT NULL)"],
     ["contacts_one_primary_idx", "WHERE (is_primary AND (archived_at IS NULL))"],

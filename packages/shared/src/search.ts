@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CODE_SEARCH_MIN } from "./id-series.ts";
 import { normalizeName } from "./normalize.ts";
 
 const SEARCH_MAX_LENGTH = 100;
@@ -21,8 +22,9 @@ export function searchTooShortText(query: string | undefined): string | null {
   // Measured as the server measures it: spaces in a row count once
   const text = normalizeName(query ?? "");
   if (!text) return null;
+  // D93, К1: 3 digits already find a client by a part of its ID, 4 the end of a phone or an IMEI too
   if (isNumberQuery(text)) {
-    return text.replace(/\D/g, "").length < SEARCH_MIN_DIGITS ? `Введіть щонайменше ${SEARCH_MIN_DIGITS} цифри` : null;
+    return text.replace(/\D/g, "").length < CODE_SEARCH_MIN ? `Введіть щонайменше ${CODE_SEARCH_MIN} цифри` : null;
   }
   return text.length < SEARCH_MIN_NAME ? `Введіть щонайменше ${SEARCH_MIN_NAME} символи` : null;
 }

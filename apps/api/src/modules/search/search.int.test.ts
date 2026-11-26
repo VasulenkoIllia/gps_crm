@@ -88,6 +88,14 @@ describe("the global search", () => {
     expect(ids((await search("ст")).clients)).toEqual([]);
   });
 
+  // D93, К1: a part of an ID finds many clients, and the group goes by ID, so the ID typed whole comes first
+  it("finds clients by a part of the ID in the order of their IDs", async () => {
+    const shorter = await client.createClient({ name: "Яблуня", code: "F7001" });
+    const longer = await client.createClient({ name: "Абрикос", code: "F70010" });
+
+    expect(ids((await search("f7001")).clients)).toEqual([shorter.id, longer.id]);
+  });
+
   it("leaves the archive out unless asked, and then shows it after the live ones", async () => {
     const live = await client.createClient({ name: "Ромашка жива" });
     const gone = await client.createClient({ name: "Ромашка стара" });
