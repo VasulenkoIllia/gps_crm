@@ -4,7 +4,7 @@ import { dateText } from "./dates.ts";
 import { deviceChoiceSchema, pastDateSchema, sensorChoiceSchema, simChoiceSchema } from "./equipment.ts";
 import { decodeListCursor, listCursorSchema } from "./list-cursor.ts";
 import { isLivePeriod, periodOn, type DatedPeriod } from "./periods.ts";
-import { emptyToNull, noteTextSchema, pageOf, versionField } from "./references.ts";
+import { BILLING_MODELS, emptyToNull, noteTextSchema, pageOf, versionField, type BillingModel } from "./references.ts";
 import { SORT_ORDERS, subscriberCountSchema, tariffValidFromSchema } from "./subscribers.ts";
 import type { StatusMeta } from "./users.ts";
 
@@ -311,6 +311,9 @@ const tariffFactSchema = z.strictObject({
   programId: z.string(),
   programName: z.string(),
   serverName: z.string(),
+  // The period and the price of a tariff are frozen once it is taken (П9): a planned one reads in full, as on the client
+  billingModel: z.enum(Object.keys(BILLING_MODELS) as [BillingModel, ...BillingModel[]]),
+  priceKop: z.number(),
   isOwn: z.boolean(),
 });
 export type ObjectTariffFact = z.infer<typeof tariffFactSchema>;

@@ -30,6 +30,30 @@ describe("formatActivityValue", () => {
   it("leaves a value it cannot read as it was stored", () => {
     expect(formatActivityValue("weekly", "billingModel")).toBe("weekly");
   });
+
+  it.each([
+    ["paymentMethod", "vchasno", "Рахунок у «Вчасно»"],
+    ["paymentMethod", "iban", "IBAN-реквізити"],
+    ["ownership", "rented", "Оренда"],
+  ])("names %s %s in the people's words", (field, value, text) => {
+    expect(formatActivityValue(value, field)).toBe(text);
+  });
+
+  // Found on staging 28.11.2026: «Було: suspended», «Стало: active»
+  it.each([
+    ["object", "suspended", "Призупинений"],
+    ["object", "repair", "На ремонті"],
+    ["user", "blocked", "Заблокований"],
+    ["device", "removed", "На складі"],
+    ["sim", "active", "У трекері"],
+  ])("names a status of a record of %s by that record: %s", (entityType, value, text) => {
+    expect(formatActivityValue(value, "status", entityType)).toBe(text);
+  });
+
+  it("leaves a status of a record it has no words for as it was stored", () => {
+    expect(formatActivityValue("active", "status", "subscriber")).toBe("active");
+    expect(formatActivityValue("active", "status")).toBe("active");
+  });
 });
 
 describe("entityText", () => {

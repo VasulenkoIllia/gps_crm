@@ -56,6 +56,11 @@ function taxIdProblem(code: string): string | null {
   return isValidEdrpou(code) ? null : EDRPOU_CHECK_TEXT;
 }
 
+// A number names its kind by its length, as the check above reads it: 10 digits are the ІПН of a person, 8 the ЄДРПОУ
+export function taxIdKind(code: string): "ІПН" | "ЄДРПОУ" {
+  return code.length >= IPN_LENGTH ? "ІПН" : "ЄДРПОУ";
+}
+
 export const taxIdSchema = z
   .string()
   .trim()

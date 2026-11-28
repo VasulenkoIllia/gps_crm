@@ -307,7 +307,14 @@ test.describe.serial("the objects and the equipment", () => {
     await typeDate(page, "Діє з", shownDate(firstOfNextMonth(TODAY)));
     await save(page);
     await expect(page.getByRole("main")).toContainText("Наступний тариф");
-    await expect(page.getByRole("main")).toContainText(`${shownDate(firstOfNextMonth(TODAY))}`);
+    // Found on staging 28.11.2026: the planned own tariff had no period and no price, and the form opened on the client's
+    await expect(page.getByRole("main")).toContainText(
+      new RegExp(`Тариф 1 \\(свій\\), [^,]+, (місяць|рік), .+ грн з ${shownDate(firstOfNextMonth(TODAY))}`),
+    );
+    await page.getByRole("button", { name: "Змінити тариф" }).click();
+    await expect(page.getByRole("dialog").getByRole("radio", { name: "Свій тариф" })).toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await page.getByRole("tab", { name: "Історія" }).click();
     await expect(

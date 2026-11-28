@@ -136,6 +136,10 @@ function plannedOwnChange({ tariff, nextTariff }: ObjectCard): string | null {
 export function ObjectTariffModal({ card, open, onClose }: ObjectFormProps) {
   const [form] = Form.useForm<TariffValues>();
   const planned = plannedOwnChange(card);
+  // A planned change is what a person comes back to: the form opens on its kind of tariff, and an own tariff
+  // starts from the program of the own one, planned or in force
+  const shown = card.nextTariff ?? card.tariff;
+  const ownProgramId = (card.nextTariff?.isOwn ? card.nextTariff : card.tariff).programId;
   const source = Form.useWatch("source", form) as TariffSource | undefined;
   const save = useRecordSave((input: object) => objectAction(card.id, "terms", input), {
     form,
@@ -152,14 +156,14 @@ export function ObjectTariffModal({ card, open, onClose }: ObjectFormProps) {
         save.submit({ validFrom, ownTariff: chosen === "own" ? { programId, tariffId } : null }, false)
       }
     >
-      <Form.Item name="source" initialValue={card.tariff.isOwn ? "own" : "client"}>
+      <Form.Item name="source" initialValue={shown.isOwn ? "own" : "client"}>
         <Radio.Group options={TARIFF_SOURCES} optionType="button" />
       </Form.Item>
       {planned && (
         <p className="form-note">Уже заплановано зміну тарифу з {dateText(planned)}. Нова зміна її замінить.</p>
       )}
       {source === "own" ? (
-        <TariffFields open={open} dateName="validFrom" initial={{ programId: card.tariff.programId }} />
+        <TariffFields open={open} dateName="validFrom" initial={{ programId: ownProgramId }} />
       ) : (
         <Form.Item
           label="Діє з"

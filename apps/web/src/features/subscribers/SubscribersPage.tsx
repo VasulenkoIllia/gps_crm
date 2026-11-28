@@ -4,6 +4,7 @@ import {
   SUBSCRIBER_TYPE_SHORT,
   SUBSCRIBER_TYPES,
   subscriberStatusMeta,
+  taxIdKind,
   type SubscriberListItem,
 } from "@gps_crm/shared";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -55,7 +56,7 @@ export const SUBSCRIBER_COLUMNS: DataTableColumn<SubscriberListItem>[] = [
         <EntityLink to={`/subscribers/${row.id}`}>{row.name}</EntityLink>
         {row.taxId && (
           <div className="table-note">
-            {row.type === "B2C" ? "ІПН" : "ЄДРПОУ"} {row.taxId}
+            {taxIdKind(row.taxId)} {row.taxId}
           </div>
         )}
       </>
