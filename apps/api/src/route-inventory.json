@@ -300,6 +300,48 @@
     "beforeTwoFactor": true
   },
   {
+    "method": "DELETE",
+    "url": "/api/v1/me/list-layouts/objects",
+    "access": "can:objects.read"
+  },
+  {
+    "method": "GET",
+    "url": "/api/v1/me/list-layouts/objects",
+    "access": "can:objects.read"
+  },
+  {
+    "method": "HEAD",
+    "url": "/api/v1/me/list-layouts/objects",
+    "access": "can:objects.read",
+    "derived": true
+  },
+  {
+    "method": "PUT",
+    "url": "/api/v1/me/list-layouts/objects",
+    "access": "can:objects.read"
+  },
+  {
+    "method": "DELETE",
+    "url": "/api/v1/me/list-layouts/subscribers",
+    "access": "can:subscribers.read"
+  },
+  {
+    "method": "GET",
+    "url": "/api/v1/me/list-layouts/subscribers",
+    "access": "can:subscribers.read"
+  },
+  {
+    "method": "HEAD",
+    "url": "/api/v1/me/list-layouts/subscribers",
+    "access": "can:subscribers.read",
+    "derived": true
+  },
+  {
+    "method": "PUT",
+    "url": "/api/v1/me/list-layouts/subscribers",
+    "access": "can:subscribers.read"
+  },
+  {
     "method": "POST",
     "url": "/api/v1/me/password",
     "access": "authenticated"
@@ -396,6 +438,32 @@
   },
   {
     "method": "GET",
+    "url": "/api/v1/objects/:id/files",
+    "access": "can:objects.read"
+  },
+  {
+    "method": "HEAD",
+    "url": "/api/v1/objects/:id/files",
+    "access": "can:objects.read",
+    "derived": true
+  },
+  {
+    "method": "POST",
+    "url": "/api/v1/objects/:id/files",
+    "access": "can:objects.write"
+  },
+  {
+    "method": "GET",
+    "url": "/api/v1/objects/:id/files/:fileId",
+    "access": "can:objects.read"
+  },
+  {
+    "method": "POST",
+    "url": "/api/v1/objects/:id/files/:fileId/remove",
+    "access": "can:objects.write"
+  },
+  {
+    "method": "GET",
     "url": "/api/v1/objects/:id/history",
     "access": "can:objects.read"
   },
@@ -439,6 +507,11 @@
     "method": "POST",
     "url": "/api/v1/objects/:id/terms",
     "access": "can:objects.write"
+  },
+  {
+    "method": "POST",
+    "url": "/api/v1/objects/client-status",
+    "access": "can:objects.status.change"
   },
   {
     "method": "GET",

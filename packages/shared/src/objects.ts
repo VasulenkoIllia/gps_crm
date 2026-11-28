@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { blankToNull } from "./contacts.ts";
+import { blankToNull, spacesToNull } from "./contacts.ts";
 import { dateText } from "./dates.ts";
 import { deviceChoiceSchema, pastDateSchema, sensorChoiceSchema, simChoiceSchema } from "./equipment.ts";
 import { decodeListCursor, listCursorSchema } from "./list-cursor.ts";
@@ -32,18 +32,23 @@ const SIM_CHOICE_TEXT = "Оберіть нову SIM або перенесіть
 const ADDON_TWICE_TEXT = "Ця послуга вже є в списку";
 const INVALID_ID = "Некоректний ідентифікатор";
 
+// The order of the screens: the filter, the tiles of the start page, the choice of a status (as in the enum of the base)
 export const OBJECT_STATUS_META = {
   active: { label: "Активний", tone: "good" },
   suspended: { label: "Призупинений", tone: "warning" },
+  // D93, О3: the tracker is being fixed; the object works on otherwise and stage 2 charges nothing for these days
+  repair: { label: "На ремонті", tone: "pending" },
   disconnected: { label: "Відключений", tone: "neutral" },
 } as const satisfies Record<string, StatusMeta>;
 export type ObjectStatus = keyof typeof OBJECT_STATUS_META;
-const OBJECT_STATUS_KEYS = Object.keys(OBJECT_STATUS_META) as ObjectStatus[];
+export const OBJECT_STATUS_KEYS = Object.keys(OBJECT_STATUS_META) as ObjectStatus[];
 
-// objects.md П6, П8: a disconnected object has one way back, through a new active period
+// objects.md П6, П8, П9: a disconnected object has one way back, through a new active period; one under repair (О3)
+// goes and comes back as a suspended one does
 const NEXT_STATUSES: Record<ObjectStatus, ObjectStatus[]> = {
-  active: ["suspended", "disconnected"],
-  suspended: ["active", "disconnected"],
+  active: ["suspended", "repair", "disconnected"],
+  suspended: ["active", "repair", "disconnected"],
+  repair: ["active", "suspended", "disconnected"],
   disconnected: ["active"],
 };
 
@@ -57,6 +62,8 @@ export type OldDeviceState = keyof typeof OLD_DEVICE_STATES;
 const OLD_DEVICE_STATE_KEYS = Object.keys(OLD_DEVICE_STATES) as OldDeviceState[];
 
 export const objectNameSchema = z.string({ error: NAME_TEXT }).trim().min(1, NAME_TEXT).max(NAME_MAX_LENGTH, NAME_TEXT);
+// О2 (D93): a new object may come without a name, and the server names it by the IMEI of its tracker
+export const optionalObjectNameSchema = z.preprocess(spacesToNull, objectNameSchema.nullish());
 
 const optionalId = z.preprocess(blankToNull, z.uuid(INVALID_ID).nullable());
 const installedOnSchema = z.iso.date({ error: INSTALLED_TEXT }).pipe(pastDateSchema);
@@ -78,7 +85,7 @@ function hasRepeatedAddon(addons: { addonId: string }[]): boolean {
 export const objectCreateSchema = z
   .strictObject({
     subscriberId: z.uuid(CLIENT_TEXT),
-    name: objectNameSchema,
+    name: optionalObjectNameSchema,
     status: z.enum(OBJECT_STATUS_KEYS, { error: STATUS_TEXT }),
     statusFrom: pastDateSchema,
     disconnectReasonId: optionalId.optional(),
@@ -151,6 +158,27 @@ export const objectStatusChangeSchema = z
     }
   });
 export type ObjectStatusChange = z.infer<typeof objectStatusChangeSchema>;
+
+// К11 (D93): every active object of a client goes on pause in one step, and every suspended one back to work. The
+// disconnected ones stay: an object the client does not renew goes off on its own, with its reason. Those under repair
+// stay too (О3): each comes back from the repair on its own card. The key is the status the objects get, the value the
+// one they leave.
+export const CLIENT_OBJECTS_FROM = { suspended: "active", active: "suspended" } as const satisfies Partial<
+  Record<ObjectStatus, ObjectStatus>
+>;
+export type ClientObjectsStatus = keyof typeof CLIENT_OBJECTS_FROM;
+const CLIENT_OBJECTS_STATUS_KEYS = Object.keys(CLIENT_OBJECTS_FROM) as ClientObjectsStatus[];
+
+export const clientObjectsStatusSchema = z.strictObject({
+  subscriberId: z.uuid(CLIENT_TEXT),
+  status: z.enum(CLIENT_OBJECTS_STATUS_KEYS, { error: STATUS_TEXT }),
+  validFrom: pastDateSchema,
+  note: noteTextSchema.nullish().transform(emptyToNull),
+});
+export type ClientObjectsStatusChange = z.infer<typeof clientObjectsStatusSchema>;
+
+export const clientObjectsStatusResultSchema = z.strictObject({ changed: z.number().int() });
+export type ClientObjectsStatusResult = z.infer<typeof clientObjectsStatusResultSchema>;
 
 // Only what changes: a payer and a tariff live on one version, and each has its own form. An empty own tariff brings the
 // tariff of the client back.
@@ -256,7 +284,7 @@ const objectListItemSchema = z.strictObject({
   id: z.string(),
   name: z.string(),
   subscriberId: z.string(),
-  subscriberCode: z.number(),
+  subscriberCode: z.string(),
   subscriberName: z.string(),
   programName: z.string(),
   tariffName: z.string(),
@@ -294,7 +322,7 @@ export const objectCardSchema = z.strictObject({
   version: z.number(),
   name: z.string(),
   subscriberId: z.string(),
-  subscriberCode: z.number(),
+  subscriberCode: z.string(),
   subscriberName: z.string(),
   status: z.enum(OBJECT_STATUS_KEYS),
   statusFrom: z.string(),

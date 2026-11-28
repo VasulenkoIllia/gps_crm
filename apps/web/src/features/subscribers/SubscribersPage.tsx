@@ -15,6 +15,8 @@ import { useCan } from "../../lib/session";
 import { chosenCount, useUrlFilters, useUrlSort } from "../../lib/url-filters";
 import {
   ARCHIVE_FILTER,
+  ColumnsButton,
+  DateTimeText,
   EntityLink,
   FilterBar,
   FilterSelect,
@@ -27,6 +29,7 @@ import {
   type DataTableColumn,
 } from "../../ui";
 import { ExportButton } from "../exports/ExportButton";
+import { useListColumns } from "../list-layouts/useListColumns";
 import { useReferenceOptions } from "../references/references.api";
 import { tariffLabel, useManagerOptions } from "./subscriber-form";
 import { SubscriberCreateDrawer } from "./SubscriberCreateDrawer";
@@ -38,11 +41,11 @@ import {
   type SubscriberFilters,
 } from "./subscribers.api";
 
-const SEARCH_HINT = "Назва, ID, старий номер, ЄДРПОУ, телефон, email, IMEI, SIM";
+const SEARCH_HINT = "Назва, ID, ЄДРПОУ, телефон, email, IMEI, SIM";
 const STATUS_OPTIONS = Object.entries(SUBSCRIBER_STATUS_FILTER_META).map(([value, { label }]) => ({ value, label }));
 const TYPE_OPTIONS = Object.entries(SUBSCRIBER_TYPES).map(([value, label]) => ({ value, label }));
 
-const COLUMNS: DataTableColumn<SubscriberListItem>[] = [
+export const SUBSCRIBER_COLUMNS: DataTableColumn<SubscriberListItem>[] = [
   {
     title: "Назва",
     key: "name",
@@ -59,15 +62,16 @@ const COLUMNS: DataTableColumn<SubscriberListItem>[] = [
     ),
   },
   {
+    title: "Створено",
+    key: "createdAt",
+    sorter: true,
+    render: (_, row) => <DateTimeText value={row.createdAt} isStacked />,
+  },
+  {
     title: "ID",
     key: "code",
     sorter: true,
-    render: (_, row) => (
-      <>
-        {row.code}
-        {row.legacyCode && <div className="table-note">стар. {row.legacyCode}</div>}
-      </>
-    ),
+    render: (_, row) => row.code,
   },
   { title: "Тип", key: "type", render: (_, row) => SUBSCRIBER_TYPE_SHORT[row.type] },
   {
@@ -91,15 +95,18 @@ const COLUMNS: DataTableColumn<SubscriberListItem>[] = [
     key: "objects",
     align: "right",
     sorter: true,
-    // Active of all: «1 / 2» alone read as nothing (manual test 05.11.2026)
+    // Active of all: «1 / 2» alone read as nothing (manual test 05.11.2026). D93, О3: an active client with «0 з 1» says
+    // that its object is under repair
     render: (_, row) => (
       <span title="Активні з усіх об'єктів клієнта">
         {row.objectsActive} з {row.objectsTotal}
-        <div className="table-note">активні</div>
+        <div className="table-note">
+          {row.objectsRepair > 0 ? `активні, на ремонті: ${row.objectsRepair}` : "активні"}
+        </div>
       </span>
     ),
   },
-  { title: "Менеджер", dataIndex: "managerName" },
+  { title: "Менеджер", key: "manager", dataIndex: "managerName" },
 ];
 
 interface ListFiltersProps {
@@ -208,6 +215,7 @@ function SubscribersScreen() {
     placeholderData: keepPreviousData,
   });
   const rows = useMemo(() => listRows(pages.data, pages.isPlaceholderData), [pages.data, pages.isPlaceholderData]);
+  const layout = useListColumns("subscribers", SUBSCRIBER_COLUMNS);
 
   return (
     <>
@@ -221,13 +229,24 @@ function SubscribersScreen() {
                 Новий клієнт
               </Button>
             )}
-            <ExportButton request={{ entity: "subscribers", filters, sort: sort?.key, order: sort?.order }} />
+            <ExportButton
+              request={{
+                entity: "subscribers",
+                filters,
+                sort: sort?.key,
+                order: sort?.order,
+                columns: layout.visibleKeys,
+              }}
+              isDisabled={layout.isLoading}
+            />
+            <ColumnsButton {...layout.button} />
           </>
         }
         filters={<ListFilters filters={filters} hasFilters={hasFilters} onChange={setFilter} onReset={resetFilters} />}
         table={{
-          rows,
-          columns: COLUMNS,
+          rows: layout.isLoading ? undefined : rows,
+          columns: layout.columns,
+          onColumnMove: layout.onColumnMove,
           rowKey: "id",
           error: pages.error,
           empty: hasFilters ? <NothingFound onReset={resetFilters} q={filters.q} /> : "Клієнтів ще немає",

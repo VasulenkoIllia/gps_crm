@@ -27,19 +27,20 @@ interface PayerValues {
   taxId?: string;
   legalName?: string;
   vchasnoEmail?: string;
-  detailsContact?: string;
   paymentTermsNote?: string;
   note?: string;
 }
 
 // A change carries the whole record (D59). The fields of another form of payment are off the form, and go with it
-function wholeRecord(values: PayerValues) {
+function wholeRecord(values: PayerValues, row: Payer | null) {
   return {
     ...values,
     taxId: values.taxId || null,
     legalName: values.legalName || null,
     vchasnoEmail: values.vchasnoEmail || null,
-    detailsContact: values.detailsContact || null,
+    // К10 (D93): no form asks where to send the details any more, they go to the contacts of payment notices. What a
+    // payer had stays as it was: a change of its note is no reason to lose it
+    detailsContact: row?.detailsContact ?? null,
     paymentTermsNote: values.paymentTermsNote || null,
     note: values.note || null,
   };
@@ -120,7 +121,9 @@ export function PayerForm({ subscriberId, row, open, onClose }: PayerFormProps) 
       {...save.modal}
       title={row ? `Змінити: ${row.name}` : "Додати платника"}
       open={open}
-      onSubmit={(values) => save.submit(row ? { ...wholeRecord(values), version: row.version } : wholeRecord(values))}
+      onSubmit={(values) =>
+        save.submit(row ? { ...wholeRecord(values, row), version: row.version } : wholeRecord(values, null))
+      }
     >
       <PayerMatchNotice subscriberId={subscriberId} excludeId={row?.id} onLinked={save.modal.onClose} />
       <Form.Item label="Назва або ПІБ" name="name" required initialValue={row?.name} rules={[zodRule(payerNameSchema)]}>

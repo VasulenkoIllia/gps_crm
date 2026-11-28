@@ -22,7 +22,13 @@ function download(id: string): void {
 
 // search-exports.md C: the list with the filters of the screen, built in the background. The page keeps working, and
 // the file comes as a download when it is ready.
-function ExportControl({ request }: { request: ExportOrder }) {
+interface ExportButtonProps {
+  request: ExportOrder;
+  // Until the screen knows what goes to the file: the columns of the person are still on their way
+  isDisabled?: boolean;
+}
+
+function ExportControl({ request, isDisabled = false }: ExportButtonProps) {
   const { message } = App.useApp();
   const run = useMutation({
     mutationFn: async () => waitForExport(await requestExport(request)),
@@ -46,13 +52,13 @@ function ExportControl({ request }: { request: ExportOrder }) {
   });
 
   return (
-    <Button icon={<FileExcelOutlined />} loading={run.isPending} onClick={() => run.mutate()}>
+    <Button icon={<FileExcelOutlined />} loading={run.isPending} disabled={isDisabled} onClick={() => run.mutate()}>
       {run.isPending ? "Готую файл" : "Excel"}
     </Button>
   );
 }
 
-export function ExportButton({ request }: { request: ExportOrder }) {
+export function ExportButton(props: ExportButtonProps) {
   const canExport = useCan("data.export");
-  return canExport ? <ExportControl request={request} /> : null;
+  return canExport ? <ExportControl {...props} /> : null;
 }

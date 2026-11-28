@@ -103,4 +103,27 @@ describe("planVersion", () => {
     const history = [version("b", "2026-10-01"), version("a", "2026-01-01", "2026-10-01")];
     expect(planVersion(history, "2026-10-05", TODAY).closings).toEqual([{ id: "b", validTo: "2026-10-05" }]);
   });
+
+  // D93, К7: any day ahead, and one planned change at a time
+  it("replaces a planned version with a later one and runs the one in force up to it", () => {
+    const history = [version("next", "2026-12-01"), version("a", "2026-01-01", "2026-12-01")];
+    const plan = planVersion(history, "2026-12-20", TODAY);
+    expect(plan.blockedBy).toBeNull();
+    expect(plan.closings).toEqual([
+      { id: "next", validTo: "2026-12-01" },
+      { id: "a", validTo: "2026-12-20" },
+    ]);
+  });
+
+  it("does not stretch a version that ended before a gap", () => {
+    expect(planVersion([version("a", "2026-01-01", "2026-03-01")], "2026-06-01", TODAY).closings).toEqual([]);
+  });
+
+  it("replaces a planned version with an earlier one ahead", () => {
+    const history = [version("next", "2027-01-01"), version("a", "2026-01-01", "2027-01-01")];
+    expect(planVersion(history, "2026-12-10", TODAY).closings).toEqual([
+      { id: "next", validTo: "2027-01-01" },
+      { id: "a", validTo: "2026-12-10" },
+    ]);
+  });
 });

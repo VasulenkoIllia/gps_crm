@@ -17,7 +17,7 @@ const CONTACT_SELECT = {
   email: true,
   telegramChatId: true,
   viberChatId: true,
-  channel: true,
+  channels: true,
   crmUrl: true,
   isPrimary: true,
   billingNotify: true,
@@ -66,10 +66,9 @@ function nameAndPhoneColumns(input: { fullName: string; phone: string; phone2?: 
   };
 }
 
-export interface NewContact extends Omit<FirstContact, "channel"> {
-  channel: FirstContact["channel"];
+export interface NewContact extends Omit<FirstContact, "channels"> {
+  channels: FirstContact["channels"];
   phone2?: string | null;
-  crmUrl: string;
   isPrimary: boolean;
   billingNotify: boolean;
   techNotify: boolean;

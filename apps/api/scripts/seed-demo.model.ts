@@ -38,8 +38,9 @@ export class Timeline {
   }
 }
 
-// A value of a row: a business date is text, a moment becomes a time when the timeline is spread, a function is read then
-export type Cell = string | number | boolean | null | Moment | (() => string);
+// A value of a row: a business date is text, a list goes as a Postgres array, a moment becomes a time when the timeline
+// is spread, a function is read then
+export type Cell = string | number | boolean | null | string[] | Moment | (() => string);
 // A value read off a row may be missing as far as the types know: the insert refuses a row whose columns differ
 export type Row = Record<string, Cell | undefined>;
 

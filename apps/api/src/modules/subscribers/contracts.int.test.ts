@@ -1,5 +1,6 @@
 import { rm } from "node:fs/promises";
 import { addDays, encodeListCursor, todayKyiv, type Contract, type ContractList } from "@gps_crm/shared";
+import ExcelJS from "exceljs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DbClient } from "../../core/db/client.js";
 import { connectTestAppDatabase, connectTestDatabase } from "../../core/db/test-database.js";
@@ -80,7 +81,7 @@ describe("contracts", () => {
       status: "active",
       isExpiring: false,
       fileName: null,
-      subscriber: { id: subscriberId, name: "Клієнт", code: 10_000 },
+      subscriber: { id: subscriberId, name: "Клієнт", code: "10000" },
       payer: { id: payerId, name: "Клієнт" },
     });
   });
@@ -184,12 +185,12 @@ describe("contracts", () => {
     expect((await numbers("status=active")).sort()).toEqual(["діючий", "на межі", "спливає"].sort());
   });
 
-  it("finds a contract by number, client, ID, legacy number, payer and tax number", async () => {
+  it("finds a contract by number, client, ID with letters or without, payer and tax number", async () => {
     const company = await client.createClient({
       type: "B2B",
       name: "Обрій",
       taxId: "12345678",
-      legacyCode: "S-5",
+      code: "F9005",
       payer: { paymentMethod: "invoice", legalName: "Повна назва" },
     });
     const payers = items<{ id: string }>(await client.call("GET", `/subscribers/${company.id}/payers`));
@@ -198,8 +199,10 @@ describe("contracts", () => {
 
     expect(await numbers(`q=${encodeURIComponent("дг-7")}`)).toEqual(["ДГ-777"]);
     expect(await numbers(`q=${encodeURIComponent("обрій")}`)).toEqual(["ДГ-777"]);
-    expect(await numbers(`q=${company.code}`)).toEqual(["ДГ-777"]);
-    expect(await numbers("q=S-5")).toEqual(["ДГ-777"]);
+    expect(await numbers("q=f9005")).toEqual(["ДГ-777"]);
+    // D93, К1: a part of the ID too
+    expect(await numbers("q=900")).toEqual(["ДГ-777"]);
+    expect(await numbers(`q=${(await client.createClient()).code}`)).toEqual([]);
     expect(await numbers("q=1234")).toEqual(["ДГ-777"]);
     expect(await numbers(`subscriberId=${company.id}`)).toEqual(["ДГ-777"]);
   });
@@ -288,10 +291,15 @@ describe("contracts", () => {
       const id = await add();
 
       const script = await upload(id, "договір.pdf", Buffer.from("<script>alert(1)</script>"));
+      const book = new ExcelJS.Workbook();
+      book.addWorksheet("Аркуш");
+      // A table goes to an object (objects.md П28), never to a contract
+      const table = await upload(id, "договір.xlsx", Buffer.from(await book.xlsx.writeBuffer()));
       const picture = await upload(id, "скан.pdf", PNG);
 
       expect(script.statusCode).toBe(422);
       expect(script.json()).toMatchObject({ fieldErrors: { file: FILE_TEXT } });
+      expect(table.statusCode).toBe(422);
       expect(picture.statusCode).toBe(204);
       expect((await readFile(id)).headers["content-type"]).toBe("image/png");
     });
@@ -338,7 +346,7 @@ describe("contracts", () => {
       expect(inline.headers["content-disposition"]).toContain("inline;");
       expect(inline.headers["cache-control"]).toBe("private, no-store");
       expect(inline.headers["x-content-type-options"]).toBe("nosniff");
-      // D92: a look at a file is in the journal of actions, and not in the card or on the home page
+      // D92: a look at a file is in the journal of actions, and not in the card
       const actionsOf = async (path: string) =>
         (await client.call("GET", path)).json<{ items: { action: string }[] }>().items.map((line) => line.action);
       expect(await actionsOf(`/activity?subscriberId=${subscriberId}`)).toContain("contract.file_viewed");
@@ -346,8 +354,6 @@ describe("contracts", () => {
       expect(card).toContain("contract.file_uploaded");
       expect(card).not.toContain("contract.file_viewed");
       expect(card).not.toContain("contract.file_downloaded");
-      const home = (await client.call("GET", "/home")).json<{ recentActivity: { action: string }[] }>();
-      expect(home.recentActivity.map((line) => line.action)).not.toContain("contract.file_downloaded");
     });
 
     it("shows the newest file and keeps the old one", async () => {

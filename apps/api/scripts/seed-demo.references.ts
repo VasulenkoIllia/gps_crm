@@ -83,6 +83,7 @@ export interface Named {
 
 export interface References {
   tariff: (key: string) => TariffRef;
+  program: (name: string) => string;
   addon: (key: string) => Named;
   reason: (key: ReasonKey) => Named;
   models: Named[];
@@ -334,6 +335,7 @@ export function addReferences(demo: Demo): References {
   addLaterChanges(demo, tariffs, addons, servers);
   return {
     tariff: (key) => must(tariffs.get(key), `tariff ${key}`),
+    program: (name) => must(programIds.get(name), `program ${name}`),
     addon: (key) => must(addons.get(key), `addon ${key}`),
     reason: (key) =>
       must(

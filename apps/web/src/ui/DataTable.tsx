@@ -2,6 +2,7 @@ import { Button, Empty, Grid, Skeleton, Table, type TableColumnType, type TableP
 import { useMemo, type ReactNode } from "react";
 import { FormAlert } from "./FormAlert";
 import { LoadError } from "./LoadError";
+import { useColumnDrag, type ColumnMove } from "./useColumnDrag";
 
 export type DataTableColumn<T> = TableColumnType<T>;
 
@@ -26,6 +27,8 @@ export interface DataTableProps<T> {
   onRowClick?: (row: T) => void;
   // A row that opens to more of itself, as a package of the archive in the journal (D92)
   expandable?: TableProps<T>["expandable"];
+  // The headers drag to a new place on a computer (D93, К4, О1); every column then needs a `key`
+  onColumnMove?: ColumnMove;
 }
 
 const SORT_ORDERS = { asc: "ascend", desc: "descend" } as const;
@@ -57,12 +60,13 @@ function isPlainRowClick(target: EventTarget): boolean {
 
 export function DataTable<T extends object>(props: DataTableProps<T>) {
   const { rows, columns, rowKey, error, empty, onRetry, hasMore, isLoadingMore, onLoadMore } = props;
-  const { sort, onSort, onRowClick, expandable } = props;
+  const { sort, onSort, onRowClick, expandable, onColumnMove } = props;
   const isPhone = Grid.useBreakpoint().md === false;
+  const withDrag = useColumnDrag<T>(isPhone ? undefined : onColumnMove);
   const shown = useMemo(() => {
     const sorted = withSortOrder(columns, sort);
-    return isPhone ? pinFirst(sorted) : sorted;
-  }, [isPhone, columns, sort]);
+    return isPhone ? pinFirst(sorted) : withDrag(sorted);
+  }, [isPhone, columns, sort, withDrag]);
 
   if (!rows) return error ? <LoadError error={error} onRetry={onRetry} /> : <Skeleton active />;
 

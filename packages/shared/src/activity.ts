@@ -98,6 +98,10 @@ export const ACTIVITY_ACTIONS = {
   "object.archived": "Архівування об'єкта",
   "object.restored": "Відновлення об'єкта",
   "object.deleted": "Видалення об'єкта",
+  "object.file_uploaded": "Завантаження файлу об'єкта",
+  "object.file_removed": "Файл об'єкта прибрано",
+  "object.file_viewed": "Перегляд файлу об'єкта",
+  "object.file_downloaded": "Скачування файлу об'єкта",
   "export.completed": "Експорт в Excel",
   "export.downloaded": "Скачування експорту",
   "job.run_requested": "Ручний запуск задачі",
@@ -135,10 +139,12 @@ export const PACKAGE_ITEM_ACTIONS = [
   "reference.restored",
 ] as const satisfies ActivityAction[];
 
-// D92: a look at a file changes nothing, so only the journal of actions shows it: not a card, not the home page
+// D92: a look at a file changes nothing, so only the journal of actions shows it, not a card
 export const FILE_READ_ACTIONS = [
   "contract.file_viewed",
   "contract.file_downloaded",
+  "object.file_viewed",
+  "object.file_downloaded",
   "export.downloaded",
 ] as const satisfies ActivityAction[];
 
@@ -207,6 +213,8 @@ export const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   basedOn: "На основі тарифу",
   code: "ID",
   series: "Серія",
+  prefix: "Літери ID",
+  // К6 of D93 took the field away; the changes of it written before still read in the journal
   legacyCode: "Старий номер",
   type: "Тип",
   taxId: "ЄДРПОУ / ІПН",
@@ -218,7 +226,9 @@ export const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   position: "Посада",
   phone: "Телефон",
   phone2: "Додатковий телефон",
+  // Before 26.11.2026 a contact had one channel (D93, К10); the changes of it written then still read in the journal
   channel: "Канал повідомлень",
+  channels: "Канали повідомлень",
   telegramChatId: "Telegram Chat ID",
   viberChatId: "Viber Chat ID",
   isPrimary: "Основна особа",

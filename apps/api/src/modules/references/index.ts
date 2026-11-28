@@ -8,6 +8,7 @@ export {
   requireActive,
   type FieldChanges,
 } from "./references.helpers.js";
+export { listActivePrograms } from "./references.queries.js";
 export { registerReferencesRoutes } from "./references.routes.js";
 export { selectTariff, type SelectedTariff } from "./tariffs.service.js";
 

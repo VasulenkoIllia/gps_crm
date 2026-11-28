@@ -1,4 +1,10 @@
-import { deriveSubscriberStatus, normalizeName, type ObjectCounts, type SubscriberUpdate } from "@gps_crm/shared";
+import {
+  deriveSubscriberStatus,
+  normalizeName,
+  subscriberCodeSortKey,
+  type ObjectCounts,
+  type SubscriberUpdate,
+} from "@gps_crm/shared";
 import type { RecordScope } from "../../core/access/access.js";
 import type { DbOrTx } from "../../core/db/client.js";
 import { fromDbDate, toDbDate } from "../../core/db/dates.js";
@@ -8,7 +14,6 @@ const ROW_SELECT = {
   id: true,
   version: true,
   code: true,
-  legacyCode: true,
   type: true,
   name: true,
   taxId: true,
@@ -21,6 +26,7 @@ const ROW_SELECT = {
   tariffId: true,
   objectsActive: true,
   objectsSuspended: true,
+  objectsRepair: true,
   objectsDisconnected: true,
   archivedAt: true,
   manager: { select: { fullName: true } },
@@ -29,17 +35,15 @@ const ROW_SELECT = {
 
 type RawRow = Prisma.SubscriberGetPayload<{ select: typeof ROW_SELECT }>;
 
-export interface SubscriberRow extends Omit<RawRow, "code" | "discountKop" | "manager" | "tariff"> {
-  code: number;
+export interface SubscriberRow extends Omit<RawRow, "discountKop" | "manager" | "tariff"> {
   discountKop: number;
   managerName: string;
   tariffName: string;
 }
 
-function toRow({ code, discountKop, manager, tariff, ...row }: RawRow): SubscriberRow {
+function toRow({ discountKop, manager, tariff, ...row }: RawRow): SubscriberRow {
   return {
     ...row,
-    code: Number(code),
     discountKop: Number(discountKop),
     managerName: manager.fullName,
     tariffName: tariff.name,
@@ -69,23 +73,18 @@ export async function findVisibleId(db: DbOrTx, id: string, scope: RecordScope):
   return row?.id ?? null;
 }
 
-export function findCodeHolder(db: DbOrTx, code: number): Promise<{ id: string; name: string } | null> {
-  return db.subscriber.findUnique({ where: { code: BigInt(code) }, select: { id: true, name: true } });
-}
-
-export function findLegacyHolder(db: DbOrTx, legacyCode: string): Promise<{ id: string; name: string } | null> {
-  return db.subscriber.findUnique({ where: { legacyCode }, select: { id: true, name: true } });
+export function findCodeHolder(db: DbOrTx, code: string): Promise<{ id: string; name: string } | null> {
+  return db.subscriber.findUnique({ where: { code }, select: { id: true, name: true } });
 }
 
 export interface NewSubscriber {
   type: SubscriberType;
   name: string;
   taxId: string | null;
-  crmUrl: string;
+  crmUrl: string | null;
   managerId: string;
   graceDays: number;
   discountKop: number;
-  legacyCode: string | null;
   note: string | null;
   programId: string;
   tariffId: string;
@@ -94,15 +93,16 @@ export interface NewSubscriber {
 }
 
 // ON CONFLICT DO NOTHING, so a number taken by hand costs a try and not the transaction (03-data-model.md §3.2).
-// It also says nothing for a legacy number taken in between: null is either of the two, and the caller tells them apart.
-export async function insertSubscriber(tx: DbOrTx, input: NewSubscriber, code: number): Promise<string | null> {
+// The ID is the only unique value of the row: null says it is taken.
+export async function insertSubscriber(tx: DbOrTx, input: NewSubscriber, code: string): Promise<string | null> {
   const { createdBy, tariffFrom, ...fields } = input;
   const rows = await tx.subscriber.createManyAndReturn({
     data: [
       {
         ...fields,
         tariffFrom: toDbDate(tariffFrom),
-        code: BigInt(code),
+        code,
+        codeSort: subscriberCodeSortKey(code),
         nameNorm: normalizeName(input.name),
         discountKop: BigInt(input.discountKop),
         createdBy,
@@ -133,8 +133,11 @@ export async function updateSubscriber(
   });
 }
 
-export async function updateCode(tx: DbOrTx, id: string, code: number, updatedBy: string | null): Promise<void> {
-  await tx.subscriber.update({ where: { id }, data: { code: BigInt(code), updatedBy, version: { increment: 1 } } });
+export async function updateCode(tx: DbOrTx, id: string, code: string, updatedBy: string | null): Promise<void> {
+  await tx.subscriber.update({
+    where: { id },
+    data: { code, codeSort: subscriberCodeSortKey(code), updatedBy, version: { increment: 1 } },
+  });
 }
 
 export interface TariffPeriod {
@@ -224,12 +227,9 @@ export async function deleteSubscriberRows(tx: DbOrTx, id: string): Promise<void
   await tx.subscriber.delete({ where: { id } });
 }
 
-export interface RollupRow {
+export interface RollupRow extends ObjectCounts {
   id: string;
   status: Prisma.SubscriberGetPayload<object>["status"];
-  objectsActive: number;
-  objectsSuspended: number;
-  objectsDisconnected: number;
 }
 
 export function readRollupPage(db: DbOrTx, afterId: string | null, limit: number): Promise<RollupRow[]> {
@@ -237,7 +237,14 @@ export function readRollupPage(db: DbOrTx, afterId: string | null, limit: number
     where: afterId ? { id: { gt: afterId } } : {},
     orderBy: { id: "asc" },
     take: limit,
-    select: { id: true, status: true, objectsActive: true, objectsSuspended: true, objectsDisconnected: true },
+    select: {
+      id: true,
+      status: true,
+      objectsActive: true,
+      objectsSuspended: true,
+      objectsRepair: true,
+      objectsDisconnected: true,
+    },
   });
 }
 

@@ -14,7 +14,9 @@ const REQUIRED_CHECKS = [
   "users_email_lowercase",
   "subscriber_id_series_range",
   "subscriber_id_series_next_number",
-  "subscribers_code_min",
+  "subscriber_id_series_prefix_format",
+  "subscribers_code_format",
+  "subscribers_code_sort_rule",
   "subscribers_name_length",
   "subscribers_tax_id_format",
   "subscribers_tax_id_required",
@@ -22,6 +24,7 @@ const REQUIRED_CHECKS = [
   "subscribers_grace_days_range",
   "subscribers_discount_kop_range",
   "subscribers_object_counts",
+  "subscribers_objects_repair_count",
   "subscribers_archived_in_package",
   "contacts_archived_in_package",
   "payers_archived_in_package",
@@ -90,8 +93,11 @@ describe("schema invariants", () => {
     expect(rows).toHaveLength(1);
   });
 
+  // Validated as well: a check that came NOT VALID (О3) and lost its validating migration binds only new rows
   it.each(REQUIRED_CHECKS)("has check constraint %s", async (name) => {
-    const rows = await db.$queryRaw<unknown[]>`SELECT 1 FROM pg_constraint WHERE conname = ${name} AND contype = 'c'`;
+    const rows = await db.$queryRaw<unknown[]>`
+      SELECT 1 FROM pg_constraint WHERE conname = ${name} AND contype = 'c' AND convalidated
+    `;
     expect(rows).toHaveLength(1);
   });
 
@@ -149,6 +155,8 @@ describe("schema invariants", () => {
     ["subscribers_status_type_idx", "WHERE (archived_at IS NULL)"],
     ["subscribers_archived_name_norm_id_idx", "WHERE (archived_at IS NOT NULL)"],
     ["subscribers_name_norm_trgm_idx", "gin_trgm_ops"],
+    ["subscribers_code_trgm_idx", "WHERE (archived_at IS NULL)"],
+    ["subscribers_archived_code_trgm_idx", "WHERE (archived_at IS NOT NULL)"],
     ["subscribers_tax_id_idx", "text_pattern_ops"],
     ["subscribers_crm_url_idx", "WHERE (crm_url IS NOT NULL)"],
     ["contacts_one_primary_idx", "WHERE (is_primary AND (archived_at IS NULL))"],
@@ -295,6 +303,16 @@ describe("schema invariants", () => {
       expect(rows).toEqual([{ volatility: "i" }]);
     },
   );
+
+  // D93, К10: Prisma writes a list as nullable and does not compare NOT NULL, the migration sets it by hand
+  it("keeps the channels of a contact a list that is never null, empty by default", async () => {
+    const rows = await db.$queryRaw<{ isNullable: string; type: string; byDefault: string | null }[]>`
+      SELECT is_nullable AS "isNullable", udt_name AS type, column_default AS "byDefault"
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'contacts' AND column_name = 'channels'
+    `;
+    expect(rows).toEqual([{ isNullable: "NO", type: "_contact_channel", byDefault: "ARRAY[]::contact_channel[]" }]);
+  });
 
   it("refuses an email that is not lower-case, whoever writes it", async () => {
     const role = await db.role.findUniqueOrThrow({ where: { key: "manager" } });

@@ -13,6 +13,8 @@ const KEPT_TABLES = [
   "two_factor_credentials",
   "two_factor_recovery_codes",
   "sign_in_throttle",
+  // The order and hidden columns of the lists of a person (D93, К4, О1): theirs, like the person
+  "user_list_layouts",
   "job_health",
   "job_events",
 ];

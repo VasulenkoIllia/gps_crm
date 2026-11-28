@@ -3,6 +3,7 @@ import {
   encodeListCursor,
   normalizeName,
   reverseDigits,
+  subscriberCodePartOf,
   type ObjectCount,
   type ObjectCountQuery,
   type ObjectList,
@@ -23,7 +24,6 @@ const MIN_NAME_SEARCH = 3;
 const MIN_NUMBER_SEARCH = 4;
 const MATCHES_MAX = 200;
 const PHONE_LIKE = /^[\d\s()+-]+$/;
-const CODE_DIGITS = /^\d{5,15}$/;
 
 type Where = Prisma.MonitoredObjectWhereInput;
 
@@ -109,22 +109,28 @@ async function devicesByNumber(db: DbOrTx, digits: string): Promise<string[]> {
 }
 
 async function clientsByText(db: DbOrTx, text: string): Promise<string[]> {
-  const digits = text.replace(/\D/g, "");
+  // D93, К1: any part of the ID, as in the list of clients
+  const codePart = subscriberCodePartOf(text);
   const name = normalizeName(text);
-  const nameNorm = { contains: escapeLike(name) };
-  const matches: Prisma.SubscriberWhereInput[] = [
-    { legacyCode: text },
-    // Live and archived clients both, by the partial index of each: without the archive in the condition neither index
-    // applies and the lookup read every client, 200 ms on the seed of 1M (D84)
-    ...(name.length >= MIN_NAME_SEARCH
-      ? [
-          { nameNorm, archivedAt: null },
-          { nameNorm, archivedAt: { not: null } },
-        ]
-      : []),
-    ...(CODE_DIGITS.test(digits) ? [{ code: BigInt(digits) }] : []),
+  // Live and archived clients both, by the partial index of each: without the archive in the condition neither index
+  // applies and the lookup read every client, 200 ms on the seed of 1M (D84). The same for a name and an ID.
+  const liveAndArchived = (where: Prisma.SubscriberWhereInput): Prisma.SubscriberWhereInput[] => [
+    { ...where, archivedAt: null },
+    { ...where, archivedAt: { not: null } },
   ];
-  const rows = await db.subscriber.findMany({ where: { OR: matches }, take: MATCHES_MAX, select: { id: true } });
+  const matches: Prisma.SubscriberWhereInput[] = [
+    ...(codePart ? liveAndArchived({ code: { contains: codePart } }) : []),
+    ...(name.length >= MIN_NAME_SEARCH ? liveAndArchived({ nameNorm: { contains: escapeLike(name) } }) : []),
+  ];
+  // Prisma reads an empty OR as no condition at all
+  if (matches.length === 0) return [];
+  // D93, К1: a part of an ID may match thousands of clients; in the order of IDs the one typed whole is among the first
+  const rows = await db.subscriber.findMany({
+    where: { OR: matches },
+    orderBy: { codeSort: "asc" },
+    take: MATCHES_MAX,
+    select: { id: true },
+  });
   return rows.map((row) => row.id);
 }
 
@@ -197,7 +203,7 @@ function toListItem(row: PageRow): ObjectListItem {
     id: row.id,
     name: row.name,
     subscriberId: row.subscriberId,
-    subscriberCode: Number(subscriber.code),
+    subscriberCode: subscriber.code,
     subscriberName: subscriber.name,
     programName: program.name,
     tariffName: tariff.name,
@@ -270,6 +276,19 @@ export async function countObjects(db: DbOrTx, query: ObjectCountQuery, scope: R
 export async function findVisibleObjectId(db: DbOrTx, id: string, scope: RecordScope): Promise<string | null> {
   const row = await db.monitoredObject.findFirst({ where: { id, ...objectWhere(scope) }, select: { id: true } });
   return row?.id ?? null;
+}
+
+// What a line of the journal about an object needs, for one the person may see
+export async function findObjectLabel(
+  db: DbOrTx,
+  id: string,
+  scope: RecordScope,
+): Promise<{ id: string; name: string; subscriberId: string; isArchived: boolean } | null> {
+  const row = await db.monitoredObject.findFirst({
+    where: { id, ...objectWhere(scope) },
+    select: { id: true, name: true, subscriberId: true, archivedAt: true },
+  });
+  return row && { id: row.id, name: row.name, subscriberId: row.subscriberId, isArchived: row.archivedAt !== null };
 }
 
 export interface ArchiveState {

@@ -1,4 +1,3 @@
-import { basename } from "node:path";
 import {
   contractCreateSchema,
   contractFileQuerySchema,
@@ -8,10 +7,11 @@ import {
   type ContractList,
   type ContractNumberCheck,
 } from "@gps_crm/shared";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { activityContext, can, recordScope } from "../../core/access/access.js";
 import { API_PREFIX, UPLOAD_RATE_LIMIT } from "../../core/deps.js";
 import { contentDisposition } from "../../core/http/content-disposition.js";
+import { readFileUpload } from "../../core/http/file-upload.js";
 import { parseInput } from "../../core/http/validate.js";
 import { archiveContract, restoreRecord, type PackageDeps } from "./archive.service.js";
 import {
@@ -23,34 +23,12 @@ import {
   readContractFile,
   updateContract,
   uploadContractFile,
-  type ContractUpload,
 } from "./contracts.service.js";
 import { changing, creating, idOf } from "../../core/http/route-helpers.js";
 import { findRecordBatchId } from "./subscribers.read.service.js";
 
 const OF_CLIENT = `${API_PREFIX}/subscribers/:id/contracts`;
 const PATH = `${API_PREFIX}/contracts`;
-const FILE_NAME_MAX_LENGTH = 255;
-const MULTIPART_ERROR_PREFIX = "FST_";
-
-// Whatever goes wrong with a form of a file (too big, not a form at all), a person reads the one sentence of the module doc
-function asFileRefusal(error: unknown): Error {
-  const isMultipartError =
-    error instanceof Error && "code" in error && String(error.code).startsWith(MULTIPART_ERROR_PREFIX);
-  return isMultipartError ? fileRefused() : (error as Error);
-}
-
-async function readUpload(request: FastifyRequest): Promise<ContractUpload> {
-  try {
-    const part = await request.file();
-    if (!part) throw fileRefused();
-    const content = await part.toBuffer();
-    // A browser may send a whole path, and it reaches a header and the journal
-    return { fileName: basename(part.filename).slice(-FILE_NAME_MAX_LENGTH), content };
-  } catch (error) {
-    throw asFileRefusal(error);
-  }
-}
 
 export function registerContractRoutes(app: FastifyInstance, deps: PackageDeps): void {
   const read = { config: { access: can("subscribers.read") } };
@@ -91,7 +69,7 @@ export function registerContractRoutes(app: FastifyInstance, deps: PackageDeps):
     `${PATH}/:id/file`,
     { config: { ...write.config, rateLimit: UPLOAD_RATE_LIMIT } },
     changing(async (request, id) => {
-      const upload = await readUpload(request);
+      const upload = await readFileUpload(request, fileRefused);
       await uploadContractFile(deps, activityContext(request), recordScope(request), id, upload);
     }),
   );

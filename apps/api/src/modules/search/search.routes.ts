@@ -24,10 +24,6 @@ export function registerSearchRoutes(app: FastifyInstance, deps: AppDeps): void 
   });
 
   app.get(`${API_PREFIX}/home`, read, (request): Promise<Home> => {
-    return readHome(deps.db, requireAuth(request).userId, {
-      clients: recordScope(request),
-      objects: scopeIfAllowed(request, "objects.read"),
-      activity: scopeIfAllowed(request, "activity.read"),
-    });
+    return readHome(deps.db, { clients: recordScope(request), objects: scopeIfAllowed(request, "objects.read") });
   });
 }

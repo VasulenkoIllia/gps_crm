@@ -42,7 +42,7 @@ function placeOf(row: PlaceRow | undefined): EquipmentPlace | null {
     objectName: object.name,
     subscriberId: object.subscriber.id,
     subscriberName: object.subscriber.name,
-    subscriberCode: Number(object.subscriber.code),
+    subscriberCode: object.subscriber.code,
     installedOn: fromDbDate(validFrom),
     contractorName: contractor?.name ?? null,
   };

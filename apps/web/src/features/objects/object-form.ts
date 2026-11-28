@@ -1,9 +1,11 @@
+import { OBJECT_STATUS_META, type ObjectStatus } from "@gps_crm/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useReferenceOptions } from "../references/references.api";
 import { fetchPayers, payersKey } from "../subscribers/subscribers.api";
 
 export interface ObjectCreateValues {
+  name?: string;
   subscriberId?: string;
   payerId?: string;
   hasOwnTariff?: boolean;
@@ -13,6 +15,8 @@ export interface ObjectCreateValues {
   addons?: object[];
   sensors?: { serialNo: string; installedOn: string }[];
   note?: string;
+  // П28: they go after the object is made, one request each, and never into the input of the object (ObjectCreateDrawer)
+  files?: File[];
 }
 
 // `subscriberId`: from the card of a client, where the form has no field for it
@@ -60,4 +64,9 @@ export function refuseRepeatedAddon(_: unknown, rows: ({ addonId?: string } | un
   const chosen = (rows ?? []).flatMap((row) => (row?.addonId ? [row.addonId] : []));
   if (new Set(chosen).size === chosen.length) return Promise.resolve();
   return Promise.reject(new Error("Ця послуга вже є в списку"));
+}
+
+// The day a status starts reads as the status itself, «Активний з»: a manager took «Статус діє з» for something else
+export function statusFromLabel(status: ObjectStatus | undefined): string {
+  return status ? `${OBJECT_STATUS_META[status].label} з` : "Діє з";
 }

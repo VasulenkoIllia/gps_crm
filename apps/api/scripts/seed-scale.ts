@@ -65,7 +65,9 @@ async function lockRun(db: pg.Client): Promise<void> {
 // A database with clients outside the seed series is somebody's real one, whatever its name
 async function refuseRealData(db: pg.Client): Promise<void> {
   const { rows } = await db.query<{ count: string }>(
-    "SELECT count(*) AS count FROM (SELECT 1 FROM subscribers WHERE code < $1 LIMIT 1) real_ones",
+    `SELECT count(*) AS count FROM (
+       SELECT 1 FROM subscribers WHERE substring(code from '[0-9]+$')::bigint < $1 LIMIT 1
+     ) real_ones`,
     [SEED_CODE_FROM],
   );
   if (Number(rows[0]?.count) > 0) throw new Error("the database holds clients outside the seed series: refused");

@@ -26,6 +26,10 @@ const ADDON = "Послуга 1";
 const OPERATOR = "Оператор 1";
 const PAST_DATE = "01.01.2026";
 const CLIENT_COUNT_COLUMN = 5;
+// К2 of D93: the series of a program, set before its first client
+const PERSON_TYPE = "Фізична особа (B2C)";
+const COMPANY_TYPE = "Юрособа або ФОП (B2B)";
+const STATE_TYPE = "Держзамовник (B2G)";
 
 async function openAddForm(page: Page, tab: string, label: string): Promise<void> {
   await page.goto(`/references?tab=${tab}`);
@@ -139,6 +143,58 @@ test.describe.serial("the references", () => {
     await page.getByRole("dialog").getByLabel("Ціна за період").fill("165,50");
     await save(page);
     await expect(page.getByRole("row", { name: new RegExp(TARIFF) })).toContainText("165,50 грн");
+  });
+
+  test("the series of ID of a program are set on their own screen, and a type moves over with a warning", async ({
+    page,
+  }) => {
+    await page.goto("/id-series");
+    await expect(page.getByText("Серій ще немає")).toBeVisible();
+    for (const series of [
+      { name: "Фізособи", types: [PERSON_TYPE], from: "10001", to: "49999" },
+      { name: "Юрособи", types: [COMPANY_TYPE, STATE_TYPE], from: "50001", to: "99999" },
+    ]) {
+      await page.getByRole("button", { name: "Нова серія" }).click();
+      const form = page.getByRole("dialog");
+      await form.getByLabel("Назва").fill(series.name);
+      await pick(page, "Програма", PROGRAM);
+      for (const type of series.types) await pick(page, "Типи клієнтів", type);
+      await form.getByLabel("Літери ID").fill("u");
+      await form.getByLabel("Від").fill(series.from);
+      await form.getByLabel("До").fill(series.to);
+      await form.getByLabel("Наступний номер").fill(series.from);
+      await save(page);
+    }
+    await expect(page.getByRole("row", { name: /Фізособи/ })).toContainText("U10001");
+    await expect(page.getByRole("row", { name: /Фізособи/ })).toContainText(PROGRAM);
+
+    await page.getByRole("button", { name: "Нова серія" }).click();
+    const form = page.getByRole("dialog");
+    await form.getByLabel("Назва").fill("Держзамовники");
+    await pick(page, "Програма", PROGRAM);
+    await pick(page, "Типи клієнтів", STATE_TYPE);
+    await expect(form.getByText("перейде із серії «Юрособи»", { exact: false })).toBeVisible();
+    await form.getByLabel("Від").fill("100000");
+    await form.getByLabel("До").fill("199999");
+    await form.getByLabel("Наступний номер").fill("100000");
+    await save(page);
+    await expect(page.getByRole("row", { name: /Держзамовники/ })).toContainText(STATE_TYPE);
+    await expect(page.getByRole("row", { name: /Юрособи/ })).not.toContainText(STATE_TYPE);
+
+    await page.getByRole("button", { name: "Нова серія" }).click();
+    await form.getByLabel("Назва").fill("Перетин");
+    await pick(page, "Програма", PROGRAM);
+    await form.getByLabel("Літери ID").fill("U");
+    await form.getByLabel("Від").fill("15000");
+    await form.getByLabel("До").fill("16000");
+    await form.getByLabel("Наступний номер").fill("15000");
+    await pressInForm(page, "Зберегти");
+    await expect(form.getByText("перетинається", { exact: false }).first()).toBeVisible();
+    await form.getByRole("button", { name: "Скасувати" }).click();
+    await page
+      .getByRole("dialog", { name: "Закрити без збереження?" })
+      .getByRole("button", { name: "Закрити", exact: true })
+      .click();
   });
 
   test("a chosen tariff is not rewritten, even from a form opened before", async ({ page, context }) => {

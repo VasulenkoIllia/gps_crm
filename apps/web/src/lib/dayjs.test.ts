@@ -1,7 +1,15 @@
 import { addDays, todayKyiv } from "@gps_crm/shared";
 import dayjs from "dayjs";
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDateTime, isDateValue, isFutureDay, startOfDay, startOfNextDay } from "./dayjs";
+import {
+  formatDate,
+  formatDateTime,
+  formatDateTimeParts,
+  isDateValue,
+  isFutureDay,
+  startOfDay,
+  startOfNextDay,
+} from "./dayjs";
 
 describe("formatDate", () => {
   it("turns a business date around, with no zone to shift it", () => {
@@ -17,6 +25,10 @@ describe("formatDateTime", () => {
 
   it("crosses midnight", () => {
     expect(formatDateTime("2027-01-15T23:30:00.000Z")).toBe("16.01.2027 01:30");
+  });
+
+  it("splits into the date and the time of the same Kyiv moment", () => {
+    expect(formatDateTimeParts("2027-01-15T23:30:00.000Z")).toEqual({ date: "16.01.2027", time: "01:30" });
   });
 });
 

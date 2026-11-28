@@ -2,7 +2,7 @@ import type { LightMyRequestResponse } from "fastify";
 import { firstOfNextMonth, todayKyiv, type SubscriberCard } from "@gps_crm/shared";
 import type { DbClient } from "./core/db/client.js";
 import type { JobQueue } from "./core/jobs/job.js";
-import { clearClientData } from "./core/db/test-database.js";
+import { clearClientData, createStartingSeries } from "./core/db/test-database.js";
 import {
   clearReferences,
   createPlace,
@@ -21,7 +21,7 @@ export interface ClientApi extends ReferenceClient {
     path: string,
     payload?: object,
   ) => Promise<LightMyRequestResponse>;
-  createClient: (fields?: object) => Promise<{ id: string; code: number }>;
+  createClient: (fields?: object) => Promise<{ id: string; code: string }>;
   card: (id: string) => Promise<SubscriberCard>;
 }
 
@@ -40,7 +40,7 @@ export function clientForm(api: Pick<ClientApi, "place" | "tariffId">, fields: o
     programId: api.place.programId,
     tariffId: api.tariffId,
     tariffValidFrom: NEXT_FIRST,
-    contact: { fullName: "Контактна особа", phone: "0671234567", channel: "email", email: "contact@example.test" },
+    contact: { fullName: "Контактна особа", phone: "0671234567", channels: ["email"], email: "contact@example.test" },
     payer: { paymentMethod: "iban", detailsContact: "0671234567" },
     ...fields,
   };
@@ -57,8 +57,8 @@ export function companyForm(api: Pick<ClientApi, "place" | "tariffId">, fields: 
 }
 
 export function updateForm(card: SubscriberCard, fields: object = {}) {
-  const { type, name, taxId, crmUrl, managerId, graceDays, discountKop, legacyCode, note, version } = card;
-  return { type, name, taxId, crmUrl, managerId, graceDays, discountKop, legacyCode, note, version, ...fields };
+  const { type, name, taxId, crmUrl, managerId, graceDays, discountKop, note, version } = card;
+  return { type, name, taxId, crmUrl, managerId, graceDays, discountKop, note, version, ...fields };
 }
 
 export async function startClientApi(db: DbClient, owner: DbClient, jobs?: JobQueue): Promise<ClientApi> {
@@ -79,11 +79,12 @@ export async function startClientApi(db: DbClient, owner: DbClient, jobs?: JobQu
   return self;
 }
 
-// A program with one tariff, ready for a client. Runs before each test, after the rows are cleared.
+// A program with its series and one tariff, ready for a client. Runs before each test, after the rows are cleared.
 export async function resetClients(client: ClientApi, owner: DbClient): Promise<void> {
   await clearClientData(owner);
   await clearReferences(owner);
   client.place = await createPlace(client);
+  await createStartingSeries(owner, client.place.programId);
   client.tariffId = await createTariff(client, client.place);
 }
 
@@ -94,15 +95,25 @@ function multipart(fileName: string, content: Buffer): Buffer {
   return Buffer.concat([Buffer.from(head), content, Buffer.from(`\r\n--${BOUNDARY}--\r\n`)]);
 }
 
+// A form with one file, as a browser sends it, to any route that takes one
+export function uploadFileTo(
+  client: Pick<ClientApi, "app" | "cookie">,
+  path: string,
+  fileName: string,
+  content: Buffer,
+): Promise<LightMyRequestResponse> {
+  return api(client.app, "POST", path, {
+    cookie: client.cookie,
+    headers: { "content-type": `multipart/form-data; boundary=${BOUNDARY}` },
+    payload: multipart(fileName, content),
+  });
+}
+
 export function uploadFile(
   client: Pick<ClientApi, "app" | "cookie">,
   contractId: string,
   fileName: string,
   content: Buffer,
 ): Promise<LightMyRequestResponse> {
-  return api(client.app, "POST", `/contracts/${contractId}/file`, {
-    cookie: client.cookie,
-    headers: { "content-type": `multipart/form-data; boundary=${BOUNDARY}` },
-    payload: multipart(fileName, content),
-  });
+  return uploadFileTo(client, `/contracts/${contractId}/file`, fileName, content);
 }

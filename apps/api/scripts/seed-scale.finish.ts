@@ -11,12 +11,15 @@ const rollup: Step = {
   rows: (plan) => plan.clients,
   sql: () => [
     sql(`UPDATE subscribers s
-         SET objects_active = f.active, objects_suspended = f.suspended, objects_disconnected = f.disconnected,
-           status = (CASE WHEN f.active + f.suspended = 0 THEN 'disconnected' WHEN f.active = 0 THEN 'suspended'
+         SET objects_active = f.active, objects_suspended = f.suspended, objects_repair = f.repair,
+           objects_disconnected = f.disconnected,
+           status = (CASE WHEN f.active + f.repair + f.suspended = 0 THEN 'disconnected'
+                          WHEN f.active + f.repair = 0 THEN 'suspended'
                           WHEN f.suspended > 0 THEN 'partially_suspended' ELSE 'active' END)::subscriber_status
          FROM (
            SELECT subscriber_id, count(*) FILTER (WHERE status = 'active')::int AS active,
              count(*) FILTER (WHERE status = 'suspended')::int AS suspended,
+             count(*) FILTER (WHERE status = 'repair')::int AS repair,
              count(*) FILTER (WHERE status = 'disconnected')::int AS disconnected
            FROM objects WHERE archived_at IS NULL GROUP BY subscriber_id
          ) f

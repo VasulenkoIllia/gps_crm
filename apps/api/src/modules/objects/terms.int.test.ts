@@ -1,4 +1,4 @@
-import { dateText, type ObjectListItem, type SubscriberCard } from "@gps_crm/shared";
+import { addDays, dateText, type ObjectListItem, type SubscriberCard, type SubscriberListItem } from "@gps_crm/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DbClient } from "../../core/db/client.js";
 import { connectTestAppDatabase, connectTestDatabase } from "../../core/db/test-database.js";
@@ -56,6 +56,55 @@ describe("the history of an object", () => {
         { status: "active", validFrom: MONTH_AGO, validTo: WEEK_AGO },
       ]);
       expect(await clientCard()).toMatchObject({ objectsActive: 0, objectsSuspended: 1, status: "suspended" });
+    });
+
+    // О3 (D93): the tracker is being fixed, and the client goes on as with an active object
+    it("puts an object under repair and brings it back, the client going on", async () => {
+      const id = await client.createObject();
+
+      const response = await client.call("POST", `/objects/${id}/status`, { status: "repair", validFrom: WEEK_AGO });
+
+      expect(response.statusCode).toBe(204);
+      expect(await clientCard()).toMatchObject({ objectsActive: 0, objectsRepair: 1, status: "active" });
+      // The list of clients says why an active client has no active object
+      const clients = items<SubscriberListItem>(await client.call("GET", "/subscribers"));
+      expect(clients.find((row) => row.id === client.subscriberId)).toMatchObject({
+        objectsActive: 0,
+        objectsRepair: 1,
+        objectsTotal: 1,
+        status: "active",
+      });
+      expect((await list("status=repair")).map((row) => row.id)).toEqual([id]);
+      expect(await list("status=active")).toEqual([]);
+
+      const back = await client.call("POST", `/objects/${id}/status`, { status: "active", validFrom: YESTERDAY });
+
+      expect(back.statusCode).toBe(204);
+      expect((await client.history(id)).statuses).toMatchObject([
+        { status: "active", validFrom: YESTERDAY, validTo: null },
+        { status: "repair", validFrom: WEEK_AGO, validTo: YESTERDAY },
+        { status: "active", validFrom: MONTH_AGO, validTo: WEEK_AGO },
+      ]);
+      expect(await clientCard()).toMatchObject({ objectsActive: 1, objectsRepair: 0, status: "active" });
+    });
+
+    it("takes no reason for a repair, and lets an object go off from it", async () => {
+      const id = await client.createObject({ statusFrom: WEEK_AGO });
+      const reasonId = await createReason(client, "Інша");
+
+      const withReason = await client.call("POST", `/objects/${id}/status`, {
+        status: "repair",
+        validFrom: TODAY,
+        reasonId,
+      });
+      const repair = await client.call("POST", `/objects/${id}/status`, { status: "repair", validFrom: YESTERDAY });
+      expect(repair.statusCode).toBe(204);
+      expect(await client.objectCard(id)).toMatchObject({ status: "repair" });
+      await disconnect(id);
+
+      expect(withReason.statusCode).toBe(400);
+      expect(await client.objectCard(id)).toMatchObject({ status: "disconnected" });
+      expect(await clientCard()).toMatchObject({ objectsRepair: 0, objectsDisconnected: 1, status: "disconnected" });
     });
 
     it("wants a reason for a disconnection, and keeps it", async () => {
@@ -217,6 +266,31 @@ describe("the history of an object", () => {
 
       const { terms } = await client.history(id);
       expect(terms).toMatchObject([{ validFrom: TODAY, validTo: null, ownTariffName: null }, { validFrom: MONTH_AGO }]);
+    });
+
+    // D93, К7: any day ahead, as for a client, and one planned change at a time
+    it("takes any day ahead and replaces a planned version with a later one", async () => {
+      const id = await client.createObject();
+      const place = await createPlace(client, "Програма 2", "Сервер 2");
+      const first = await createTariff(client, place, { name: "Тариф 2" });
+      const second = await createTariff(client, place, { name: "Тариф 3" });
+      const later = addDays(NEXT_MONTH, 14);
+      await client.call("POST", `/objects/${id}/terms`, {
+        validFrom: NEXT_MONTH,
+        ownTariff: { programId: place.programId, tariffId: first },
+      });
+
+      const response = await client.call("POST", `/objects/${id}/terms`, {
+        validFrom: later,
+        ownTariff: { programId: place.programId, tariffId: second },
+      });
+
+      expect(response.statusCode).toBe(204);
+      expect((await client.history(id)).terms).toMatchObject([
+        { validFrom: later, validTo: null, ownTariffName: "Тариф 3" },
+        { validFrom: MONTH_AGO, validTo: later, ownTariffName: null },
+      ]);
+      expect(await client.objectCard(id)).toMatchObject({ nextTariff: { tariffId: second, validFrom: later } });
     });
 
     it("does not rewrite the past", async () => {

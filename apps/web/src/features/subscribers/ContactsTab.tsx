@@ -1,6 +1,6 @@
 import {
   ARCHIVED_STATUS_META,
-  CONTACT_CHANNELS,
+  channelsText,
   CONTACT_STATUS_META,
   type Contact,
   type StatusMeta,
@@ -112,9 +112,10 @@ function buildColumns(rights: ContactRights, onAction: (row: Contact, key: Conta
     },
     { title: "Email", key: "email", render: (_, row) => row.email ?? <EmptyValue /> },
     {
-      title: "Канал",
-      key: "channel",
-      render: (_, row) => (row.channel ? CONTACT_CHANNELS[row.channel] : <EmptyValue />),
+      // D93, К10: several at once
+      title: "Канали",
+      key: "channels",
+      render: (_, row) => (row.channels.length > 0 ? channelsText(row.channels) : <EmptyValue />),
     },
     {
       title: "Chat ID",

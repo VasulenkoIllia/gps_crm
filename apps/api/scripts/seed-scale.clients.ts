@@ -112,17 +112,20 @@ const users: Step = {
   ],
 };
 
-// D35: the seed takes a series of its own, only in its own database. A client created during the k6 run gets the next
-// seven-digit ID.
+// D35, К2 of D93: the seed takes series of its own, only in its own database, one per program with its letters. A
+// client created during the k6 run gets the next seven-digit number after them.
+const SEED_PREFIXES = "ARRAY['U', 'F', 'R']";
 const series: Step = {
   name: "series",
   rows: () => 1,
   sql: (plan) => [
-    sql(`WITH created AS (
-           INSERT INTO subscriber_id_series (name, name_norm, range_from, range_to, next_number)
-           VALUES ('Сид масштабу', 'сид масштабу', ${SEED_CODE_FROM}, ${SEED_CODE_TO}, ${SEED_CODE_FROM + plan.clients})
-           RETURNING id)
-         UPDATE subscriber_id_series_types SET series_id = (SELECT id FROM created)`),
+    sql(`INSERT INTO subscriber_id_series (id, name, name_norm, program_id, prefix, range_from, range_to, next_number)
+         SELECT uuidv7(), 'Сид масштабу ' || p.n, 'сид масштабу ' || p.n, p.id, (${SEED_PREFIXES})[p.n],
+                ${SEED_CODE_FROM}, ${SEED_CODE_TO}, ${SEED_CODE_FROM + plan.clients}
+         FROM seed.ref p WHERE p.kind = 'program'`),
+    sql(`INSERT INTO subscriber_id_series_types (program_id, type, series_id)
+         SELECT s.program_id, t.type, s.id FROM subscriber_id_series s
+         CROSS JOIN unnest(enum_range(NULL::subscriber_type)) t(type)`),
   ],
 };
 
@@ -194,10 +197,10 @@ const subscribers: Step = {
   sql: (_plan, from, to) => {
     const q = new Sql();
     return [
-      q.statement(`INSERT INTO subscribers (id, code, legacy_code, type, name, name_norm, tax_id, crm_url, manager_id,
+      q.statement(`INSERT INTO subscribers (id, code, code_sort, type, name, name_norm, tax_id, crm_url, manager_id,
              grace_days, program_id, tariff_id, tariff_from, archived_at, archived_by, archive_batch_id)
-           SELECT c.id, ${SEED_CODE_FROM} + c.n - 1,
-             CASE WHEN c.n % 10 < 7 THEN (c.n::bigint * 7 + 3)::text END,
+           SELECT c.id, (${SEED_PREFIXES})[p.n] || (${SEED_CODE_FROM} + c.n - 1),
+             (${SEED_PREFIXES})[p.n] || lpad((${SEED_CODE_FROM} + c.n - 1)::text, 15, '0'),
              c.type, ${clientName(q, "shown", "c.n")}, ${clientName(q, "norm", "c.n")},
              CASE WHEN c.type <> 'B2C' THEN seed.edrpou(c.n::bigint * 7919)
                   WHEN c.n % 2 = 0 THEN seed.ipn(c.n::bigint * 104729) END,
@@ -209,6 +212,7 @@ const subscribers: Step = {
            FROM seed.client c
            JOIN seed.ref m ON m.kind = 'user' AND m.n = 1 + c.n % ${MANAGERS}
            JOIN seed.ref t ON t.kind = 'tariff' AND t.n = 1 + (c.n * 7) % ${TARIFFS}
+           JOIN seed.ref p ON p.kind = 'program' AND p.id = t.parent_id
            JOIN seed.ref a ON a.kind = 'user' AND a.n = 1
            WHERE c.n BETWEEN ${from} AND ${to}
            ORDER BY c.n`),
@@ -281,13 +285,13 @@ const contacts: Step = {
       `${q.word(WORDS.surnames, form, "x.k * 7")} || ' ' || ${q.word(WORDS.firstNames, form, "x.k / 11")}`;
     return [
       q.statement(`INSERT INTO contacts (subscriber_id, full_name, full_name_norm, position, phone, phone_rev, phone2,
-             phone2_rev, email, channel, is_primary, archived_at, archived_by, archive_batch_id)
+             phone2_rev, email, channels, is_primary, archived_at, archived_by, archive_batch_id)
            SELECT c.id, ${name("shown")}, ${name("norm")},
              (ARRAY['Директор', 'Бухгалтер', NULL])[1 + x.k % 3],
              '+' || x.phone, reverse(x.phone),
              CASE WHEN x.k % 5 = 0 THEN '+' || x.phone2 END, CASE WHEN x.k % 5 = 0 THEN reverse(x.phone2) END,
              CASE WHEN x.k % 4 = 2 OR x.k % 7 = 0 THEN 'contact' || x.k || '@example.test' END,
-             (ARRAY['telegram', 'viber', 'email', NULL])[1 + x.k % 4]::contact_channel,
+             (CASE x.k % 4 WHEN 0 THEN '{telegram}' WHEN 1 THEN '{viber}' WHEN 2 THEN '{email}' ELSE '{}' END)::contact_channel[],
              x.k <= ${plan.clients},
              CASE WHEN c.archived THEN s.archived_at WHEN b.batch_id IS NOT NULL THEN now() - interval '20 days' END,
              CASE WHEN c.archived THEN s.archived_by WHEN b.batch_id IS NOT NULL THEN s.manager_id END,

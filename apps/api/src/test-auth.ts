@@ -23,6 +23,7 @@ export async function clearAuthData(ownerDb: DbClient): Promise<void> {
   await ownerDb.session.deleteMany();
   await ownerDb.authToken.deleteMany();
   await ownerDb.signInThrottle.deleteMany();
+  await ownerDb.userListLayout.deleteMany();
   await ownerDb.user.deleteMany();
 }
 

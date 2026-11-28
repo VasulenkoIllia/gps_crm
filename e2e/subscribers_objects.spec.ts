@@ -5,6 +5,7 @@ import {
   cardAction,
   createClient,
   expectNoSidewaysScroll,
+  formLabels,
   PHONE,
   pick,
   pressInForm,
@@ -22,11 +23,14 @@ const TARIFF = /^Тариф 1 2027,/;
 const OTHER_TARIFF = /^Тариф 1,/;
 const CLIENT = "Клієнт з об'єктами";
 const OBJECT = "Об'єкт 1";
-const SECOND_OBJECT = "Об'єкт 2";
+// О2 (D93): an object without a name goes by its IMEI
+const SECOND_IMEI = "356938035643833";
 const MODEL = "Модель 1";
 const CONTRACTOR = "Підрядник 1";
 const REASON = "Причина 1";
 const OPERATOR = "Оператор 1";
+// A required field reads «* Оператор» (О2), and «Тариф оператора» ends otherwise
+const OPERATOR_FIELD = /Оператор$/;
 const PLAN = "План 1";
 const ADDON = "Послуга 1";
 const IMEI = "356938035643809";
@@ -42,15 +46,43 @@ const MONTH_AGO = addDays(TODAY, -30);
 const WEEK_AGO = addDays(TODAY, -7);
 const shownDate = (date: string) => date.split("-").reverse().join(".");
 
-async function fillNewObject(page: Page, name: string, imei: string, iccid: string): Promise<void> {
+// О2 (D93): the order of the client's list; the date of the tracker, not on the list, next to the date of the connection
+const NEW_OBJECT_LABELS = [
+  "Назва",
+  "Модель",
+  "IMEI",
+  "ICCID",
+  "Номер",
+  "Оператор",
+  "Тариф оператора",
+  "Клієнт",
+  "Статус",
+  "Активний з",
+  "Платник",
+  "Дата підключення",
+  "Дата встановлення трекера",
+  "Підрядник",
+  "Файли",
+  "Примітка",
+];
+// О2 п. 17 (D93): a photo of the place goes with the new object, a table is added on its card
+const PHOTO = {
+  name: "місце встановлення.jpg",
+  mimeType: "image/jpeg",
+  buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]),
+};
+const ACT = { name: "акт.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\nакт") };
+
+async function fillNewObject(page: Page, name: string | null, imei: string, iccid: string): Promise<void> {
   const form = page.getByRole("dialog");
+  if (name) await form.getByLabel("Назва").fill(name);
   await form.getByLabel("IMEI").fill(imei);
-  await typeDate(page, "Дата встановлення", shownDate(WEEK_AGO));
-  await pick(page, "Підрядник", CONTRACTOR);
-  await form.getByLabel("Назва").fill(name);
-  await typeDate(page, "Статус діє з", shownDate(MONTH_AGO));
   await form.getByLabel("ICCID").fill(iccid);
+  // The day of a status reads as the status: «Активний з» for a new object
+  await typeDate(page, "Активний з", shownDate(MONTH_AGO));
   await typeDate(page, "Дата підключення", shownDate(MONTH_AGO));
+  await typeDate(page, "Дата встановлення трекера", shownDate(WEEK_AGO));
+  await pick(page, "Підрядник", CONTRACTOR);
 }
 
 async function leaveForm(page: Page): Promise<void> {
@@ -68,7 +100,7 @@ async function openObject(page: Page, name: string): Promise<void> {
 async function changeStatus(page: Page, status: string, date: string, reason?: string): Promise<void> {
   await page.getByRole("button", { name: "Змінити статус" }).click();
   await pick(page, "Статус", status);
-  await typeDate(page, "Діє з", shownDate(date));
+  await typeDate(page, `${status} з`, shownDate(date));
   if (reason) await pick(page, "Причина відключення", reason);
   await save(page);
   await expect(page.getByRole("main").getByText(status, { exact: true }).first()).toBeVisible();
@@ -107,11 +139,13 @@ test.describe.serial("the objects and the equipment", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Скасувати" }).first().click();
     await page.getByRole("button", { name: "Додати об'єкт" }).click();
     const form = page.getByRole("dialog");
+    // From the card of a client the client is settled
+    await expect(formLabels(form)).toHaveText(NEW_OBJECT_LABELS.filter((label) => label !== "Клієнт"));
     await fillNewObject(page, OBJECT, IMEI, ICCID);
     await expect(form.getByText("Цей запис уже є і вільний: його й буде встановлено")).toBeVisible();
     await expect(form.getByLabel("Модель")).toHaveCount(0);
     await form.getByLabel("Номер").fill(SIM_PHONE);
-    await pick(page, /^Оператор/, OPERATOR);
+    await pick(page, OPERATOR_FIELD, OPERATOR);
     await pick(page, "Тариф оператора", PLAN);
     await form.getByRole("button", { name: "Додати послугу" }).click();
     await pick(page, "Послуга", ADDON);
@@ -120,11 +154,20 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(form.getByRole("combobox", { name: "Послуга" })).toHaveCount(1);
     await pick(page, "Програма", OTHER_PROGRAM);
     await expect(form.getByRole("combobox", { name: "Послуга" })).toHaveCount(0);
+    // О2 put the services above the tariff: the form says where they went
+    await expect(page.getByText("Послуги прибрано: вони з іншої програми")).toBeVisible();
     await form.getByLabel("Свій тариф об'єкта").uncheck();
     await form.getByRole("button", { name: "Додати послугу" }).click();
     await pick(page, "Послуга", ADDON);
+    // A file taken off the list hands the focus to the one that took its place
+    await form.locator('input[type="file"]').setInputFiles([ACT, PHOTO]);
+    await form.getByRole("button", { name: `Прибрати ${ACT.name}` }).click();
+    await expect(form.getByText(ACT.name)).toHaveCount(0);
+    await expect(form.getByText(PHOTO.name)).toBeVisible();
+    await expect(form.getByRole("button", { name: `Прибрати ${PHOTO.name}` })).toBeFocused();
     await pressInForm(page, "Створити");
     await expect(page.getByRole("heading", { name: OBJECT, exact: true })).toBeVisible();
+    await expect(page.getByText("Об'єкт створено")).toBeVisible();
     await expect(page.getByRole("main")).toContainText(CLIENT);
     await expect(page.getByRole("main")).toContainText(IMEI);
     await expect(page.getByRole("main")).toContainText(shownDate(WEEK_AGO));
@@ -138,6 +181,44 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("row", { name: new RegExp(IMEI) })).toContainText(CONTRACTOR);
     await page.getByRole("tab", { name: "SIM-картки" }).click();
     await expect(page.getByRole("row", { name: new RegExp(ICCID) })).toContainText(OBJECT);
+  });
+
+  test("an object keeps the files of its place: added, opened and taken off on its card", async ({ page }) => {
+    await openObject(page, OBJECT);
+    await page.getByRole("tab", { name: "Файли" }).click();
+    const photo = page.getByRole("row", { name: new RegExp(PHOTO.name) });
+    await expect(photo).toBeVisible();
+    const href = await photo.getByRole("link", { name: PHOTO.name }).getAttribute("href");
+    const opened = await page.request.get(href ?? "");
+    expect(opened.status()).toBe(200);
+    expect(opened.headers()["content-type"]).toBe("image/jpeg");
+    expect(opened.headers()["content-disposition"]).toContain("inline;");
+
+    // Through the button a person presses, so that a button left disabled fails here
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Додати файли" }).click();
+    await (await chooser).setFiles([ACT]);
+    await expect(page.getByText("Додано файлів: 1")).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(ACT.name) })).toBeVisible();
+    // A page is no photo, whatever its name says
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles([{ name: "фото.jpg", mimeType: "image/jpeg", buffer: Buffer.from("<html></html>") }]);
+    await expect(
+      page.getByText(
+        "Не додано жодного файлу: фото.jpg: Завантажте фото, PDF або таблицю Excel .xlsx без макросів, до 20 МБ",
+      ),
+    ).toBeVisible();
+
+    await rowAction(page, ACT.name, "Прибрати");
+    const dialog = page.getByRole("dialog", { name: `Прибрати файл «${ACT.name}»?` });
+    await dialog.getByRole("button", { name: "Прибрати" }).click();
+    await expect(page.getByText("Файл прибрано")).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(ACT.name) })).toHaveCount(0);
+
+    await page.getByRole("tab", { name: "Журнал дій" }).click();
+    await expect(page.getByText("Файл об'єкта прибрано")).toBeVisible();
+    await expect(page.getByText("Завантаження файлу об'єкта").first()).toBeVisible();
   });
 
   test("a form says a tracker is taken, with a way to its object", async ({ page }) => {
@@ -164,14 +245,56 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("row", { name: new RegExp(CLIENT) })).toBeVisible();
   });
 
-  test("an object is suspended and comes back, and a disconnect asks why", async ({ page }) => {
+  test("an object is suspended and comes back, goes under repair and back, and a disconnect asks why", async ({
+    page,
+  }) => {
     await openObject(page, OBJECT);
+    // О3 (D93): a tracker goes to be fixed and the object comes back to work; before the pause, so the object works
+    // from 2 days ago, as the next test counts on
+    await changeStatus(page, "На ремонті", addDays(TODAY, -5));
+    await changeStatus(page, "Активний", addDays(TODAY, -4));
     await changeStatus(page, "Призупинений", addDays(TODAY, -3));
     await changeStatus(page, "Активний", addDays(TODAY, -2));
 
     await page.getByRole("tab", { name: "Історія" }).click();
     await expect(page.getByRole("row", { name: /Призупинений/ })).toBeVisible();
-    await expect(page.getByRole("row", { name: /Активний/ })).toHaveCount(2);
+    await expect(page.getByRole("row", { name: /На ремонті/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Активний/ })).toHaveCount(3);
+  });
+
+  test("every object of a client goes on pause at once and comes back (К11)", async ({ page }) => {
+    await page.goto("/subscribers");
+    await page.getByLabel("Пошук", { exact: true }).fill(CLIENT);
+    await page.getByRole("row", { name: new RegExp(CLIENT) }).click();
+    await cardAction(page, CLIENT, "Призупинити об'єкти");
+    const form = page.getByRole("dialog");
+    await expect(form).toContainText("Активні об'єкти клієнта (1) стануть призупиненими");
+    await expect(formLabels(form)).toHaveText(["Призупинений з", "Примітка"]);
+    // The object came back to work 2 days ago: a day before that is refused under the field, with the object named
+    await typeDate(page, "Призупинений з", shownDate(addDays(TODAY, -3)));
+    await pressInForm(page, "Призупинити");
+    await expect(
+      form.getByText(`Об'єкт «${OBJECT}» має поточний статус з ${shownDate(addDays(TODAY, -2))}`),
+    ).toBeVisible();
+    await typeDate(page, "Призупинений з", shownDate(addDays(TODAY, -1)));
+    await save(page, "Призупинити");
+    await expect(page.getByText("Призупинено об'єктів: 1")).toBeVisible();
+    await expect(page.getByRole("main")).toContainText("активні: 0, призупинені: 1");
+
+    // Nothing active is left to pause, and the way back stands in its place
+    await page.getByRole("button", { name: `Ще: ${CLIENT}`, exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Призупинити об'єкти" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Активувати об'єкти", exact: true }).click();
+    await expect(page.getByRole("dialog")).toContainText(
+      "Ті, що клієнт не подовжує, відключіть потім у картці об'єкта",
+    );
+    await save(page, "Активувати");
+    await expect(page.getByText("Активовано об'єктів: 1")).toBeVisible();
+    await expect(page.getByRole("main")).toContainText("активні: 1, призупинені: 0");
+
+    await openObject(page, OBJECT);
+    await page.getByRole("tab", { name: "Історія" }).click();
+    await expect(page.getByRole("row", { name: /Призупинений/ })).toHaveCount(2);
   });
 
   test("an object goes on a tariff of its own, and the card keeps the version", async ({ page }) => {
@@ -280,15 +403,23 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("main")).toContainText(SPARE_IMEI);
   });
 
-  test("a second object of the same day is typed without starting over", async ({ page }) => {
+  test("a second object of the same day is typed without starting over, and goes by its IMEI", async ({ page }) => {
     await page.goto("/objects");
     await page.getByRole("button", { name: "Новий об'єкт" }).click();
     const form = page.getByRole("dialog");
+    await expect(formLabels(form)).toHaveText(NEW_OBJECT_LABELS);
     await form.getByLabel("Клієнт").click();
     await form.getByLabel("Клієнт").fill(CLIENT);
     await page.getByRole("option", { name: new RegExp(CLIENT) }).click();
-    await fillNewObject(page, SECOND_OBJECT, "356938035643833", "8938003990000000037");
+    await fillNewObject(page, null, SECOND_IMEI, "8938003990000000037");
+    // О2: a new tracker wants its model, a new SIM its operator and plan
+    await pressInForm(page, "Створити й додати ще");
+    for (const text of ["Оберіть модель трекера", "Оберіть оператора", "Оберіть тариф оператора"]) {
+      await expect(form.getByText(text, { exact: true })).toBeVisible();
+    }
     await pick(page, "Модель", MODEL);
+    await pick(page, OPERATOR_FIELD, OPERATOR);
+    await pick(page, "Тариф оператора", PLAN);
     await pressInForm(page, "Створити й додати ще");
     await expect(page.getByText("Об'єкт створено")).toBeVisible();
     await expect(form.getByLabel("Назва")).toHaveValue("");
@@ -296,13 +427,13 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(form).toContainText(CLIENT);
     await expect(form).toContainText(CONTRACTOR);
     await form.getByRole("button", { name: "Скасувати" }).click();
-    await page.getByLabel("Пошук", { exact: true }).fill(SECOND_OBJECT);
-    await page.getByRole("row", { name: new RegExp(SECOND_OBJECT) }).click();
-    await expect(page.getByRole("heading", { name: SECOND_OBJECT, exact: true })).toBeVisible();
-    await cardAction(page, SECOND_OBJECT, "Видалити");
+    await page.getByLabel("Пошук", { exact: true }).fill(SECOND_IMEI);
+    await page.getByRole("row", { name: new RegExp(SECOND_IMEI) }).click();
+    await expect(page.getByRole("heading", { name: SECOND_IMEI, exact: true })).toBeVisible();
+    await cardAction(page, SECOND_IMEI, "Видалити");
     await page.getByRole("dialog").getByRole("button", { name: "Видалити" }).click();
     await expect(page.getByRole("heading", { name: "Об'єкти" })).toBeVisible();
-    await expect(page.getByRole("row", { name: new RegExp(SECOND_OBJECT) })).toHaveCount(0);
+    await expect(page.getByRole("row", { name: new RegExp(SECOND_IMEI) })).toHaveCount(0);
   });
 
   for (const [device, size] of [
@@ -322,7 +453,7 @@ test.describe.serial("the objects and the equipment", () => {
 
       await page.getByRole("row", { name: new RegExp(OBJECT) }).click();
       await expect(pageTabs(page, "Обладнання")).toBeVisible();
-      for (const tab of ["Обладнання", "Послуги", "Історія", "Журнал дій"]) {
+      for (const tab of ["Обладнання", "Послуги", "Файли", "Історія", "Журнал дій"]) {
         await openPageTab(page, tab);
         await expectNoSidewaysScroll(page);
       }

@@ -80,6 +80,21 @@ describe("objects", () => {
       expect(await client.journal("device.created")).toHaveLength(1);
     });
 
+    it("names an object without a name by the IMEI of its tracker, a free one too (О2)", async () => {
+      const imei = nextImei();
+      const id = await client.createObject({ name: "  ", device: { imei } });
+      const freeImei = nextImei();
+      const free = await client.call("POST", "/devices", { imei: freeImei });
+      const other = await client.createObject({
+        name: undefined,
+        device: { deviceId: free.json<{ id: string }>().id },
+      });
+
+      expect(await client.objectCard(id)).toMatchObject({ name: imei, device: { imei } });
+      expect(await client.objectCard(other)).toMatchObject({ name: freeImei });
+      expect(await names(`q=${imei.slice(-6)}`)).toEqual([imei]);
+    });
+
     it("counts the object on its client in the same transaction", async () => {
       await client.createObject();
       await client.createObject({ status: "suspended" });
@@ -276,6 +291,8 @@ describe("objects", () => {
       expect(await names(`q=${iccid}`)).toEqual(["Вантажівка"]);
       expect(await names("q=1234567")).toEqual(["Вантажівка"]);
       expect(await names(`q=${code}`)).toHaveLength(2);
+      // D93, К1: a part of the ID of the client too
+      expect(await names(`q=${code.slice(0, 3)}`)).toHaveLength(2);
     });
 
     it("filters by what the object stands on", async () => {

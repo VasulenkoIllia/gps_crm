@@ -2,11 +2,16 @@ import {
   idParamsSchema,
   invitationAcceptSchema,
   invitationInputSchema,
+  LAYOUT_LISTS,
+  LIST_LAYOUT_PERMISSIONS,
+  LIST_LAYOUT_SCHEMAS,
   profileUpdateSchema,
   reinviteInputSchema,
   userListQuerySchema,
   type CurrentUser,
+  type LayoutList,
   type LinkDelivery,
+  type ListLayout,
   type UserList,
 } from "@gps_crm/shared";
 import type { FastifyInstance } from "fastify";
@@ -51,6 +56,8 @@ export function registerUsersRoutes(app: FastifyInstance, deps: AppDeps): void {
     return service.updateProfile(deps, activityContext(request), requireAuth(request), input);
   });
 
+  for (const list of LAYOUT_LISTS) registerListLayoutRoutes(app, deps, list);
+
   app.get(`${API_PREFIX}/users`, { config: { access: can("users.manage") } }, (request): Promise<UserList> => {
     return service.listUsers(deps.db, parseInput(userListQuerySchema, request.query));
   });
@@ -82,6 +89,27 @@ export function registerUsersRoutes(app: FastifyInstance, deps: AppDeps): void {
   app.post(`${API_PREFIX}/users/:id/unblock`, { config: { access: can("users.manage") } }, async (request, reply) => {
     const { id } = parseInput(idParamsSchema, request.params);
     await service.unblockUser(deps, activityContext(request), id);
+    return reply.code(NO_CONTENT).send();
+  });
+}
+
+// D93, К4 і О1: the person's own order and hidden columns of a list, open to whoever sees that list
+function registerListLayoutRoutes(app: FastifyInstance, deps: AppDeps, list: LayoutList): void {
+  const url = `${API_PREFIX}/me/list-layouts/${list}`;
+  const config = { access: can(LIST_LAYOUT_PERMISSIONS[list]) };
+
+  app.get(url, { config }, (request): Promise<ListLayout> => {
+    return service.readListLayout(deps.db, requireAuth(request).userId, list);
+  });
+
+  app.put(url, { config }, async (request, reply) => {
+    const layout = parseInput(LIST_LAYOUT_SCHEMAS[list], request.body);
+    await service.saveListLayout(deps.db, requireAuth(request).userId, list, layout);
+    return reply.code(NO_CONTENT).send();
+  });
+
+  app.delete(url, { config }, async (request, reply) => {
+    await service.resetListLayout(deps.db, requireAuth(request).userId, list);
     return reply.code(NO_CONTENT).send();
   });
 }

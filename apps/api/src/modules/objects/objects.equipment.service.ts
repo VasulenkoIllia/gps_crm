@@ -5,6 +5,7 @@ import {
   recordActivities,
   recordActivity,
   type ActivityContext,
+  type ActivityEventInput,
 } from "../../core/activity/activity.repository.js";
 import type { DbOrTx } from "../../core/db/client.js";
 import type { AppDeps } from "../../core/deps.js";
@@ -24,6 +25,7 @@ import {
   takeSensor,
   takeSim,
   takeTrackerOff,
+  type DeviceObjects,
   type Tracker,
 } from "../equipment/index.js";
 import { notFound } from "../references/index.js";
@@ -66,6 +68,18 @@ async function chooseSim(
   return { simId: old.simId, iccid: old.iccid, isMoved: true };
 }
 
+// О2 (D93): an object named by the IMEI of its tracker goes by the new one. Back from the archive without a tracker (D71),
+// the one it had last is in its history. Read before the new one goes on, or the history would name the new one.
+async function nameAfterReplacement(
+  tx: DbOrTx,
+  object: repo.ObjectRow,
+  old: Tracker | null,
+  imei: string,
+): Promise<string | undefined> {
+  const formerImei = old?.imei ?? (await repo.lastDeviceImei(tx, object.id));
+  return formerImei !== imei && object.name === formerImei ? imei : undefined;
+}
+
 // П14, in one transaction: whatever fails, the object stays on its tracker. The status, the terms and the journal of the
 // object do not change: only the object has the history, the tracker is what stood on it.
 export async function replaceDevice(
@@ -88,6 +102,7 @@ export async function replaceDevice(
     );
     const old = await lockOldTracker(tx, oldId);
     const device = await takeDevice(tx, context, scope, input.device);
+    const name = await nameAfterReplacement(tx, object, old, device.imei);
     const sim = await chooseSim(tx, context, old, input);
     const validFrom = input.installedOn;
     if (oldId) {
@@ -97,18 +112,20 @@ export async function replaceDevice(
     if (old?.simId && !sim.isMoved) await letSimGo(tx, old.simId, actorId);
     const installation = { validFrom, contractorId, actorId };
     await installDevice(tx, id, device.id, installation);
-    await repo.setCurrentDevice(tx, id, device.id, actorId);
+    await repo.setCurrentDevice(tx, id, { currentDeviceId: device.id, name }, actorId);
     await installSim(tx, device.id, sim.simId, installation);
     const where = { installedOn: validFrom, ...(contractor ? { contractor } : {}) };
+    // The lines of this replacement name the object as it is after it
+    const named = { ...object, name: name ?? object.name };
     await recordActivities(tx, context, [
-      objectEvent("device.replaced", object, {
+      objectEvent("device.replaced", named, {
         details: { ...where, ...(old ? { oldTrackerState: input.oldState } : {}) },
-        changes: { imei: [old?.imei ?? null, device.imei] },
+        changes: { imei: [old?.imei ?? null, device.imei], ...(name ? { name: [object.name, name] } : {}) },
       }),
       ...(sim.isMoved
         ? []
         : [
-            objectEvent("sim.replaced", object, {
+            objectEvent("sim.replaced", named, {
               details: where,
               changes: { iccid: [old?.iccid ?? null, sim.iccid] },
             }),
@@ -185,3 +202,17 @@ export async function takeSensorOff(
     await recordActivity(tx, context, objectEvent("sensor.removed", object, { details: { removedOn } }));
   });
 }
+
+// П26 (О2, D93): a corrected IMEI of the tracker renames the object that goes by the old one
+async function followCorrectedImei(
+  tx: DbOrTx,
+  deviceId: string,
+  imeis: { from: string; to: string },
+  actorId: string | null,
+): Promise<ActivityEventInput[]> {
+  const object = await repo.renameByTrackerImei(tx, deviceId, imeis, actorId);
+  if (!object) return [];
+  return [objectEvent("object.updated", { ...object, name: imeis.to }, { changes: { name: [imeis.from, imeis.to] } })];
+}
+
+export const DEVICE_OBJECTS: DeviceObjects = { followCorrectedImei };

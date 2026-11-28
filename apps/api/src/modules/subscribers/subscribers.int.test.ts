@@ -1,8 +1,8 @@
-import type { Contact, SubscriberList, SubscriberListItem } from "@gps_crm/shared";
+import { subscriberCodeSortKey, type Contact, type SubscriberList, type SubscriberListItem } from "@gps_crm/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DbClient } from "../../core/db/client.js";
 import { connectTestAppDatabase, connectTestDatabase } from "../../core/db/test-database.js";
-import { items } from "../../test-references.js";
+import { items, withoutPermission } from "../../test-references.js";
 import {
   companyForm,
   clientForm,
@@ -43,12 +43,11 @@ describe("clients", () => {
 
   describe("creation", () => {
     it("makes a client with its ID, tariff, first contact and first payer in one go", async () => {
-      const { id, code } = await client.createClient({ legacyCode: " А-77 ", discountKop: 12_050, graceDays: 14 });
+      const { id, code } = await client.createClient({ discountKop: 12_050, graceDays: 14 });
 
-      expect(code).toBe(10_000);
+      expect(code).toBe("10000");
       expect(await client.card(id)).toMatchObject({
-        code: 10_000,
-        legacyCode: "А-77",
+        code: "10000",
         status: "disconnected",
         graceDays: 14,
         discountKop: 12_050,
@@ -83,12 +82,61 @@ describe("clients", () => {
       ]);
     });
 
-    it("takes the ID from the series of the type", async () => {
+    it("gives a bill of the first payer the client's name when the form sends no full legal name (К9)", async () => {
+      const form = companyForm(client, { payer: { paymentMethod: "invoice" } });
+      const { id } = await client.createClient(form);
+
+      const payers = (await client.call("GET", `/subscribers/${id}/payers`)).json<{ items: object[] }>().items;
+      expect(payers).toEqual([expect.objectContaining({ name: "ТОВ Клієнт", legalName: "ТОВ Клієнт" })]);
+    });
+
+    it("takes the ID from the series of the program and the type", async () => {
       const person = await client.createClient();
       const company = await client.createClient(companyForm(client));
       const state = await client.createClient(companyForm(client, { type: "B2G", taxId: OTHER_EDRPOU }));
 
-      expect([person.code, company.code, state.code]).toEqual([10_000, 50_000, 50_001]);
+      expect([person.code, company.code, state.code]).toEqual(["10000", "50000", "50001"]);
+    });
+
+    // К1, К10 of D93: an old client keeps its ID, and a person may type another one than the series offers
+    it("takes an ID typed in the form, in capitals, and leaves the series where it was", async () => {
+      const old = await client.createClient({ code: "f7001" });
+      const [line] = await client.journal("subscriber.created");
+      const next = await client.createClient();
+
+      expect([old.code, next.code]).toEqual(["F7001", "10000"]);
+      expect(line?.details).not.toEqual(expect.arrayContaining([expect.objectContaining({ field: "series" })]));
+    });
+
+    it("refuses a typed ID another client has, naming that client", async () => {
+      await client.createClient({ name: "Перший", code: "1001" });
+
+      const response = await client.call("POST", "/subscribers", clientForm(client, { code: "1001" }));
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({
+        code: "code_taken",
+        fieldErrors: { code: "ID уже використовує клієнт «Перший»" },
+      });
+    });
+
+    it("takes a typed ID only from whoever may change an ID by hand", async () => {
+      const response = await withoutPermission(owner, "subscribers.code.change", () =>
+        client.call("POST", "/subscribers", clientForm(client, { code: "1001" })),
+      );
+      const fromSeries = await withoutPermission(owner, "subscribers.code.change", () =>
+        client.call("POST", "/subscribers", clientForm(client)),
+      );
+
+      expect(response.statusCode).toBe(403);
+      expect(fromSeries.statusCode).toBe(201);
+    });
+
+    it("refuses a typed ID that is no ID", async () => {
+      const response = await client.call("POST", "/subscribers", clientForm(client, { code: "У10001" }));
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json<{ fieldErrors: { code: string } }>().fieldErrors.code).toContain("латинських");
     });
 
     it("writes the journal with the ID, the series and the tariff, on the client", async () => {
@@ -98,7 +146,7 @@ describe("clients", () => {
       expect(line).toMatchObject({ entityId: id, entityLabel: "Клієнт" });
       expect(line?.details).toEqual(
         expect.arrayContaining([
-          { field: "code", value: 10_000 },
+          { field: "code", value: "10000" },
           { field: "series", value: "Фізособи" },
         ]),
       );
@@ -159,6 +207,14 @@ describe("clients", () => {
       expect(response.json()).toMatchObject({ code: "tariff_unavailable" });
     });
 
+    it("gives a client with no manager to the one who creates it", async () => {
+      const me = (await client.call("GET", "/me")).json<{ id: string }>();
+
+      const { id } = await client.createClient();
+
+      expect((await client.card(id)).managerId).toBe(me.id);
+    });
+
     it("refuses a manager who cannot work", async () => {
       const response = await client.call("POST", "/subscribers", clientForm(client, { managerId: UNKNOWN_ID }));
 
@@ -166,20 +222,50 @@ describe("clients", () => {
       expect(response.json()).toMatchObject({ fieldErrors: { managerId: "Оберіть менеджера" } });
     });
 
-    it("refuses a legacy number held by another client, naming that client", async () => {
-      await client.createClient({ name: "Перший", legacyCode: "S-1" });
-
+    it("knows no old number any more (К6 of D93)", async () => {
       const response = await client.call("POST", "/subscribers", clientForm(client, { legacyCode: "S-1" }));
 
-      expect(response.statusCode).toBe(409);
-      expect(response.json()).toMatchObject({
-        code: "legacy_code_taken",
-        fieldErrors: { legacyCode: "Цей старий номер уже має клієнт «Перший»" },
-      });
-      // The refused one spent nothing
-      expect((await owner.subscriberIdSeries.findFirstOrThrow({ where: { name: "Фізособи" } })).nextNumber).toBe(
-        10_001n,
+      expect(response.statusCode).toBe(400);
+      expect(await owner.subscriber.count()).toBe(0);
+    });
+
+    // К10 (D93): the link is not required, and the first person may have its own
+    it("makes a client with no link to the CRM, its first person taking its own link or none", async () => {
+      const contact = {
+        fullName: "Контактна особа",
+        phone: "0671234567",
+        channels: ["email"],
+        email: "c@example.test",
+      };
+      const bare = await client.createClient(clientForm(client, { crmUrl: undefined, contact }));
+      const own = await client.createClient(
+        clientForm(client, { name: "Другий", contact: { ...contact, crmUrl: "https://crm.example.test/p/7" } }),
       );
+      const linkOf = async (id: string) =>
+        items<Contact>(await client.call("GET", `/subscribers/${id}/contacts`)).map((row) => row.crmUrl);
+
+      expect((await client.card(bare.id)).crmUrl).toBeNull();
+      expect(await linkOf(bare.id)).toEqual([null]);
+      expect(await linkOf(own.id)).toEqual(["https://crm.example.test/p/7"]);
+    });
+
+    // D93, К10: the first person keeps every channel chosen in the form of a new client
+    it("makes a client whose first person has several channels", async () => {
+      const contact = {
+        fullName: "Контактна особа",
+        phone: "0671234567",
+        channels: ["telegram", "email"],
+        email: "c@example.test",
+        telegramChatId: "12345",
+      };
+      const { id } = await client.createClient(clientForm(client, { contact }));
+      const [first] = items<Contact>(await client.call("GET", `/subscribers/${id}/contacts`));
+
+      expect(first).toMatchObject({
+        channels: ["telegram", "email"],
+        telegramChatId: "12345",
+        email: "c@example.test",
+      });
     });
 
     it("refuses a link away from the company's CRM once one is set", async () => {
@@ -200,6 +286,7 @@ describe("clients", () => {
       const disguised = await send("https://crm.company.test@other.example/1");
       const lookalike = await send("https://crm.company.test.other.example/1");
       const fine = await send("https://crm.company.test/clients/1");
+      const none = await send("");
       await strict.close();
 
       expect(app).toBeTruthy();
@@ -210,6 +297,7 @@ describe("clients", () => {
       expect(disguised.statusCode).toBe(422);
       expect(lookalike.statusCode).toBe(422);
       expect(fine.statusCode).toBe(201);
+      expect(none.statusCode).toBe(201);
     });
   });
 
@@ -237,7 +325,7 @@ describe("clients", () => {
       );
 
       expect(results.map((result) => result.statusCode)).toEqual(Array(CONCURRENT_CLIENTS).fill(201));
-      const codes = results.map((result) => result.json<{ code: number }>().code);
+      const codes = results.map((result) => Number(result.json<{ code: string }>().code));
       expect(new Set(codes).size).toBe(CONCURRENT_CLIENTS);
       expect(codes).not.toContain(10_010);
       const persons = codes.filter((code) => code < 50_000);
@@ -252,7 +340,7 @@ describe("clients", () => {
 
       const second = await client.createClient();
 
-      expect(second.code).toBe(10_002);
+      expect(second.code).toBe("10002");
     });
 
     it("gives up after 20 taken numbers in a row, saying so", async () => {
@@ -263,8 +351,8 @@ describe("clients", () => {
         data: Array.from({ length: 20 }, (_, index) => ({
           ...template,
           id: undefined,
-          legacyCode: null,
-          code: BigInt(20_000 + index),
+          code: String(20_000 + index),
+          codeSort: subscriberCodeSortKey(String(20_000 + index)),
         })),
       });
       await owner.subscriberIdSeries.update({ where: { id: series.id }, data: { nextNumber: 20_000n } });
@@ -276,6 +364,15 @@ describe("clients", () => {
         code: "series_unavailable",
         message: "У серії «Фізособи» 20 номерів підряд зайняті. Змініть наступний номер",
       });
+    });
+
+    it("keeps the ID and its order key to the rule in the database, whoever writes the row", async () => {
+      const { id } = await client.createClient();
+      const write = (data: object) => owner.subscriber.update({ where: { id }, data });
+
+      await expect(write({ code: "u10001", codeSort: "u000000000010001" })).rejects.toThrow();
+      await expect(write({ code: "U10001", codeSort: "U10001" })).rejects.toThrow();
+      await expect(write({ code: "U10001", codeSort: subscriberCodeSortKey("U10001") })).resolves.toBeTruthy();
     });
 
     it("says when a series has run out", async () => {
@@ -294,17 +391,18 @@ describe("clients", () => {
   });
 
   describe("the list", () => {
-    it("finds a client by ID, legacy number, tax number, phone, email and name", async () => {
+    it("finds a client by ID, tax number, phone, email and name", async () => {
       await client.createClient({ name: "Без збігів" });
+      await client.createClient({ name: "Старий", code: "F7001" });
       await client.createClient({
         ...companyForm(client, { taxId: EDRPOU }),
         name: "ТОВ Обрій",
-        legacyCode: "S-42",
-        contact: { fullName: "Особа", phone: "0509876543", channel: "email", email: "Find@Example.test" },
+        contact: { fullName: "Особа", phone: "0509876543", channels: ["email"], email: "Find@Example.test" },
       });
 
       expect(await names("q=50000")).toEqual(["ТОВ Обрій"]);
-      expect(await names("q=S-42")).toEqual(["ТОВ Обрій"]);
+      expect(await names("q=f7001")).toEqual(["Старий"]);
+      expect(await names(`q=${encodeURIComponent("F 7001")}`)).toEqual(["Старий"]);
       expect(await names(`q=${EDRPOU}`)).toEqual(["ТОВ Обрій"]);
       expect(await names("q=1234")).toEqual(["ТОВ Обрій"]);
       expect(await names("q=6543")).toEqual(["ТОВ Обрій"]);
@@ -312,6 +410,18 @@ describe("clients", () => {
       expect(await names("q=find@example.test")).toEqual(["ТОВ Обрій"]);
       expect(await names(`q=${encodeURIComponent("обрій")}`)).toEqual(["ТОВ Обрій"]);
       expect(await names(`q=${encodeURIComponent("%")}`)).toEqual([]);
+    });
+
+    // D93, К1: any part of the ID, from 3 characters with a digit, as a name by any part of it
+    it("finds a client by any part of its ID", async () => {
+      await client.createClient({ name: "Старий", code: "F7001" });
+      await client.createClient({ name: "Новий", code: "F70001" });
+      await client.createClient({ name: "Юнітрек", code: "U10001" });
+
+      expect(await names("q=f70")).toEqual(["Новий", "Старий"]);
+      expect(await names("q=1000")).toEqual(["Юнітрек"]);
+      expect(await names(`q=${encodeURIComponent("F 700")}`)).toEqual(["Новий", "Старий"]);
+      expect(await names("q=70")).toEqual([]);
     });
 
     it("does not search a name by fewer than 3 letters", async () => {
@@ -332,7 +442,8 @@ describe("clients", () => {
         billingModel: "year",
         priceKop: 1,
       });
-      await client.createClient({ name: "На іншому", programId: other, tariffId: tariff });
+      // A program without a series: the ID is typed (К10 of D93)
+      await client.createClient({ name: "На іншому", programId: other, tariffId: tariff, code: "R1001" });
       const adminId = (await client.card((await list())[0]?.id ?? "")).managerId;
 
       expect(await names("type=B2B")).toEqual(["Компанія"]);
@@ -357,6 +468,7 @@ describe("clients", () => {
       ["name", "desc", ["Епсилон", "Дельта", "Гамма", "Бета", "Альфа"]],
       ["code", "asc", ["Гамма", "Альфа", "Епсилон", "Дельта", "Бета"]],
       ["code", "desc", ["Бета", "Дельта", "Епсилон", "Альфа", "Гамма"]],
+      ["createdAt", "asc", ["Гамма", "Альфа", "Епсилон", "Дельта", "Бета"]],
       ["createdAt", "desc", ["Бета", "Дельта", "Епсилон", "Альфа", "Гамма"]],
       ["objects", "asc", ["Гамма", "Альфа", "Епсилон", "Дельта", "Бета"]],
     ])("walks every page by %s %s without losing a row", async (sort, order, expected) => {
@@ -374,6 +486,22 @@ describe("clients", () => {
       } while (cursor);
 
       expect(seen).toEqual(expected);
+    });
+
+    it("sorts by ID by the letters, then by the value of the number, page after page", async () => {
+      for (const code of ["U10001", "F70001", "F7001", "1001", "F9001"])
+        await client.createClient({ name: code, code });
+
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const query = `sort=code&limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+        const page: SubscriberList = (await client.call("GET", `/subscribers?${query}`)).json();
+        seen.push(...page.items.map((row) => row.code));
+        cursor = page.nextCursor;
+      } while (cursor);
+
+      expect(seen).toEqual(["1001", "F7001", "F9001", "F70001", "U10001"]);
     });
 
     it("counts with the same filters", async () => {
@@ -398,6 +526,19 @@ describe("clients", () => {
       const response = await client.call("PATCH", `/subscribers/${id}`, incomplete);
 
       expect(response.statusCode).toBe(400);
+    });
+
+    it("takes the link away on a change (К10)", async () => {
+      const { id } = await client.createClient();
+
+      const response = await client.call(
+        "PATCH",
+        `/subscribers/${id}`,
+        updateForm(await client.card(id), { crmUrl: null }),
+      );
+
+      expect(response.statusCode).toBe(204);
+      expect((await client.card(id)).crmUrl).toBeNull();
     });
 
     it("writes each changed field to the journal, the manager by name", async () => {
@@ -455,32 +596,12 @@ describe("clients", () => {
       expect(await client.card(id)).toMatchObject({ type: "B2B", code });
     });
 
-    it("answers 409 with the text of the module for a legacy number already taken", async () => {
-      await client.createClient({ name: "Перший", legacyCode: "S-1" });
-      const { id } = await client.createClient({ name: "Другий" });
-
-      const response = await client.call(
-        "PATCH",
-        `/subscribers/${id}`,
-        updateForm(await client.card(id), { legacyCode: "S-1" }),
-      );
-
-      expect(response.statusCode).toBe(409);
-      expect(response.json()).toMatchObject({
-        fieldErrors: { legacyCode: "Цей старий номер уже має клієнт «Перший»" },
-      });
-    });
-
     it("shows the possible duplicates by each field, without the client itself", async () => {
-      const { id } = await client.createClient({
-        ...companyForm(client, { name: "Дублікат" }),
-        legacyCode: "S-9",
-      });
+      const { id } = await client.createClient(companyForm(client, { name: "Дублікат" }));
       const query = new URLSearchParams({
         taxId: EDRPOU,
         phone: "067 123 45 67",
         crmUrl: "https://crm.example.test/1",
-        legacyCode: "S-9",
       });
 
       const found = await client.call("GET", `/subscribers/duplicates?${query.toString()}`);
@@ -491,8 +612,8 @@ describe("clients", () => {
           .json<{ items: { field: string }[] }>()
           .items.map((item) => item.field)
           .sort(),
-      ).toEqual(["crmUrl", "legacyCode", "phone", "taxId"]);
-      expect(found.json<{ items: object[] }>().items[0]).toMatchObject({ id, name: "Дублікат", code: 50_000 });
+      ).toEqual(["crmUrl", "phone", "taxId"]);
+      expect(found.json<{ items: object[] }>().items[0]).toMatchObject({ id, name: "Дублікат", code: "50000" });
       expect(quiet.json()).toEqual({ items: [] });
     });
 
@@ -516,13 +637,13 @@ describe("clients", () => {
     it("changes it with a line in the journal and frees the old one", async () => {
       const { id } = await client.createClient();
 
-      const response = await client.call("PATCH", `/subscribers/${id}/code`, { code: "77777", version: 1 });
+      const response = await client.call("PATCH", `/subscribers/${id}/code`, { code: "u77777", version: 1 });
 
       expect(response.statusCode).toBe(204);
-      expect(await names("q=77777")).toEqual(["Клієнт"]);
+      expect(await names("q=U77777")).toEqual(["Клієнт"]);
       expect(await names("q=10000")).toEqual([]);
       const [line] = await client.journal("subscriber.code_changed");
-      expect(line?.changes).toEqual([{ field: "code", before: 10_000, after: 77_777 }]);
+      expect(line?.changes).toEqual([{ field: "code", before: "10000", after: "U77777" }]);
       expect((await client.call("GET", "/subscribers/code-check?code=10000")).json()).toMatchObject({ isFree: true });
     });
 
@@ -558,6 +679,7 @@ describe("clients", () => {
 
       expect(await check("123")).toEqual({ isValid: false, isFree: false, holder: null });
       expect(await check("70000")).toEqual({ isValid: true, isFree: true, holder: null });
+      expect(await check("f7001")).toEqual({ isValid: true, isFree: true, holder: null });
       expect(await check("10000")).toEqual({ isValid: true, isFree: false, holder: { id, name: "Власник" } });
       expect(await check("10000", `&excludeId=${id}`)).toEqual({ isValid: true, isFree: true, holder: null });
     });
@@ -583,6 +705,15 @@ describe("clients", () => {
       expect(await reconcileRollups(db)).toEqual({ checked: 2, fixed: 1 });
       expect(await client.card(drifted.id)).toMatchObject({ objectsActive: 0, status: "disconnected" });
       expect(await reconcileRollups(db)).toEqual({ checked: 2, fixed: 0 });
+    });
+
+    // О3 (D93): the count under repair is compared too
+    it("puts right a count under repair that drifted", async () => {
+      const drifted = await client.createClient();
+      await owner.subscriber.update({ where: { id: drifted.id }, data: { objectsRepair: 2 } });
+
+      expect(await reconcileRollups(db)).toEqual({ checked: 1, fixed: 1 });
+      expect(await client.card(drifted.id)).toMatchObject({ objectsRepair: 0, status: "disconnected" });
     });
   });
 });

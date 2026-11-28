@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { firstOfNextMonth, todayKyiv } from "./dates.ts";
+import { addDays, firstOfNextMonth, todayKyiv } from "./dates.ts";
 import {
   deriveSubscriberStatus,
   subscriberStatusMeta,
   discountTextSchema,
-  isTariffDateAllowed,
   paymentFormat,
-  subscriberCodeSchema,
   subscriberCreateSchema,
   subscriberListQuerySchema,
   subscriberUpdateSchema,
@@ -23,7 +21,7 @@ const form = (fields: object = {}) => ({
   programId: ID,
   tariffId: ID,
   tariffValidFrom: firstOfNextMonth(today),
-  contact: { fullName: "Контакт", phone: "0671234567", channel: "email", email: "a@example.test" },
+  contact: { fullName: "Контакт", phone: "0671234567", channels: ["email"], email: "a@example.test" },
   payer: { paymentMethod: "iban", detailsContact: "0671234567" },
   ...fields,
 });
@@ -37,16 +35,21 @@ const problemsOf = (fields: object) =>
   );
 
 describe("client status", () => {
+  // О3 (D93): an object under repair keeps the client going as an active one does
   it.each([
-    [0, 0, 0, "disconnected"],
-    [0, 0, 3, "disconnected"],
-    [0, 2, 3, "suspended"],
-    [1, 2, 3, "partially_suspended"],
-    [1, 0, 3, "active"],
+    [0, 0, 0, 0, "disconnected"],
+    [0, 0, 0, 3, "disconnected"],
+    [0, 2, 0, 3, "suspended"],
+    [1, 2, 0, 3, "partially_suspended"],
+    [1, 0, 0, 3, "active"],
+    [0, 0, 1, 3, "active"],
+    [0, 2, 1, 0, "partially_suspended"],
   ])(
-    "active %i, suspended %i, disconnected %i reads %s",
-    (objectsActive, objectsSuspended, objectsDisconnected, label) => {
-      expect(deriveSubscriberStatus({ objectsActive, objectsSuspended, objectsDisconnected })).toBe(label);
+    "active %i, suspended %i, under repair %i, disconnected %i reads %s",
+    (objectsActive, objectsSuspended, objectsRepair, objectsDisconnected, label) => {
+      expect(deriveSubscriberStatus({ objectsActive, objectsSuspended, objectsRepair, objectsDisconnected })).toBe(
+        label,
+      );
     },
   );
 });
@@ -77,16 +80,6 @@ describe("payment format", () => {
   });
 });
 
-describe("date of a tariff", () => {
-  it("allows the past, today and the first of the next month, and nothing else ahead", () => {
-    expect(isTariffDateAllowed("2026-01-15", "2026-11-10")).toBe(true);
-    expect(isTariffDateAllowed("2026-11-10", "2026-11-10")).toBe(true);
-    expect(isTariffDateAllowed("2026-12-01", "2026-11-10")).toBe(true);
-    expect(isTariffDateAllowed("2026-11-11", "2026-11-10")).toBe(false);
-    expect(isTariffDateAllowed("2027-01-01", "2026-11-10")).toBe(false);
-  });
-});
-
 describe("the form of a client", () => {
   it("takes a person with a phone and a way to send details", () => {
     expect(problemsOf({})).toEqual({});
@@ -99,22 +92,29 @@ describe("the form of a client", () => {
     ).toEqual({});
   });
 
-  it("asks for the fields of the form of payment", () => {
+  it("asks for the fields of the form of payment, the full legal name aside: that is the client's name", () => {
     const payer = { paymentMethod: "vchasno" };
-    expect(problemsOf({ payer })).toMatchObject({
+    expect(problemsOf({ payer })).toEqual({
       taxId: "Вкажіть ЄДРПОУ або ІПН",
-      "payer.legalName": "Вкажіть повну назву юрособи для рахунку",
       "payer.vchasnoEmail": "Вкажіть пошту для відправки у «Вчасно»",
     });
-    expect(problemsOf({ payer: { paymentMethod: "iban" } })).toMatchObject({
-      "payer.detailsContact": "Вкажіть телефон або пошту, куди надсилати реквізити",
-    });
+    // К10 (D93): IBAN asks for nothing more
+    expect(problemsOf({ payer: { paymentMethod: "iban" } })).toEqual({});
   });
 
   it("asks for the identifier of the channel", () => {
-    const contact = { fullName: "Контакт", phone: "0671234567", channel: "telegram" };
+    const contact = { fullName: "Контакт", phone: "0671234567", channels: ["telegram"] };
     expect(problemsOf({ contact })).toEqual({
       "contact.telegramChatId": "Для каналу Telegram потрібен Chat ID з CRM",
+    });
+  });
+
+  // D93, К10: the first person may have several channels, each asks for its own identifier
+  it("asks for the identifier of each channel of the first person", () => {
+    const contact = { fullName: "Контакт", phone: "0671234567", channels: ["email", "telegram"] };
+    expect(problemsOf({ contact })).toEqual({
+      "contact.telegramChatId": "Для каналу Telegram потрібен Chat ID з CRM",
+      "contact.email": "Для каналу Email вкажіть адресу",
     });
   });
 
@@ -124,26 +124,35 @@ describe("the form of a client", () => {
     );
   });
 
-  it("does not take a tariff date ahead of the rule", () => {
-    expect(problemsOf({ tariffValidFrom: "2099-01-01" }).tariffValidFrom).toBeTruthy();
+  // К10 (D93): a client and its first person may go without a link
+  it("takes a client with no link to the CRM, and spaces for none", () => {
+    expect(problemsOf({ crmUrl: undefined })).toEqual({});
+    expect(subscriberCreateSchema.parse(form({ crmUrl: "  " })).crmUrl).toBeNull();
+    const contact = { fullName: "Контакт", phone: "0671234567", channels: ["email"], email: "a@example.test" };
+    expect(problemsOf({ contact: { ...contact, crmUrl: "crm.example.test/2" } })["contact.crmUrl"]).toBe(
+      "Вставте повне посилання з CRM, наприклад https://…",
+    );
+    expect(subscriberCreateSchema.parse(form({ contact: { ...contact, crmUrl: "" } })).contact.crmUrl).toBeNull();
+  });
+
+  // К7 (D93): a new client may be put on its tariff from any day ahead, as a change since 26.11.2026 (tariff-periods)
+  it("takes any day ahead for the first tariff, within the years a date may have", () => {
+    expect(problemsOf({ tariffValidFrom: addDays(firstOfNextMonth(today), 14) })).toEqual({});
+    expect(problemsOf({ tariffValidFrom: "2099-12-31" })).toEqual({});
+    expect(problemsOf({ tariffValidFrom: "2100-01-01" }).tariffValidFrom).toBe("Вкажіть дату");
+  });
+
+  it("takes no link on a change, but only when it is said so", () => {
+    const change = { type: "B2C", name: "Клієнт", taxId: null, managerId: ID, graceDays: 0, discountKop: 0 };
+    const whole = { ...change, note: null, version: 1 };
+    expect(subscriberUpdateSchema.safeParse({ ...whole, crmUrl: null }).success).toBe(true);
+    expect(subscriberUpdateSchema.safeParse(whole).error?.issues[0]?.path).toEqual(["crmUrl"]);
   });
 
   it("wants the whole record on a change", () => {
     const issues = subscriberUpdateSchema.safeParse({ type: "B2C", name: "Клієнт", version: 1 }).error?.issues ?? [];
     expect(issues.map((issue) => issue.path.join("."))).toEqual(
-      expect.arrayContaining(["crmUrl", "taxId", "managerId", "graceDays", "discountKop", "legacyCode", "note"]),
-    );
-  });
-});
-
-describe("the ID typed by hand", () => {
-  it.each(["10000", "1234567890"])("takes %s", (code) => {
-    expect(subscriberCodeSchema.safeParse(code).success).toBe(true);
-  });
-
-  it.each(["9999", "1234", "12a45", "", "1234567890123456", "00123", "012345"])("refuses %s", (code) => {
-    expect(subscriberCodeSchema.safeParse(code).error?.issues[0]?.message).toBe(
-      "ID складається лише з цифр, не менше 5, і не починається з нуля",
+      expect.arrayContaining(["crmUrl", "taxId", "managerId", "graceDays", "discountKop", "note"]),
     );
   });
 });
@@ -162,7 +171,13 @@ describe("the discount in a form", () => {
 describe("the query of the list", () => {
   it("does not let text into a numeric sort", () => {
     const cursor = `abc_${ID}`;
-    expect(subscriberListQuerySchema.safeParse({ sort: "code", cursor }).success).toBe(false);
+    expect(subscriberListQuerySchema.safeParse({ sort: "objects", cursor }).success).toBe(false);
     expect(subscriberListQuerySchema.safeParse({ sort: "name", cursor }).success).toBe(true);
+  });
+
+  it("takes only the order key of an ID after a page sorted by ID", () => {
+    expect(subscriberListQuerySchema.safeParse({ sort: "code", cursor: `abc_${ID}` }).success).toBe(false);
+    expect(subscriberListQuerySchema.safeParse({ sort: "code", cursor: `U10001_${ID}` }).success).toBe(false);
+    expect(subscriberListQuerySchema.safeParse({ sort: "code", cursor: `U000000000010001_${ID}` }).success).toBe(true);
   });
 });

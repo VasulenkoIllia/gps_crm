@@ -49,7 +49,7 @@ function toPayer({ archivedAt, subscribers, contracts, ...row }: PayerView, obje
   return {
     ...row,
     isArchived: archivedAt !== null,
-    otherClients: subscribers.map(({ subscriber }) => ({ ...subscriber, code: Number(subscriber.code) })),
+    otherClients: subscribers.map(({ subscriber }) => subscriber),
     objectCount,
     contractNumbers: contracts.map((contract) => contract.number),
   };

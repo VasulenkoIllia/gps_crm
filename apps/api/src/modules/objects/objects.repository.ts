@@ -117,6 +117,28 @@ export async function updateObject(
   });
 }
 
+export interface StatusObject {
+  id: string;
+  name: string;
+  subscriberId: string;
+  statusFrom: string;
+}
+
+// К11 (D93): the live objects of a client in one status, after the lock of the client (as lockObject). One statement, so
+// what comes back is exactly what got locked.
+export async function lockClientObjectsIn(
+  tx: DbOrTx,
+  subscriberId: string,
+  status: ObjectStatus,
+): Promise<StatusObject[]> {
+  const rows = await tx.$queryRaw<{ id: string; name: string; subscriberId: string; statusFrom: Date }[]>`
+    SELECT id, name, subscriber_id AS "subscriberId", status_from AS "statusFrom" FROM objects
+    WHERE subscriber_id = ${subscriberId}::uuid AND status = ${status}::object_status AND archived_at IS NULL
+    ORDER BY id FOR NO KEY UPDATE
+  `;
+  return rows.map(({ statusFrom, ...row }) => ({ ...row, statusFrom: fromDbDate(statusFrom) }));
+}
+
 export interface NewStatusPeriod {
   status: ObjectStatus;
   validFrom: string;
@@ -125,14 +147,18 @@ export interface NewStatusPeriod {
   createdBy: string | null;
 }
 
-export async function openStatusPeriod(tx: DbOrTx, objectId: string, period: NewStatusPeriod): Promise<void> {
+// A list of objects, one for a change of its own and all of a client in one status for К11 (D93)
+export async function openStatusPeriods(tx: DbOrTx, objectIds: string[], period: NewStatusPeriod): Promise<void> {
   const { validFrom, ...fields } = period;
-  await tx.objectStatusPeriod.create({ data: { ...fields, objectId, validFrom: toDbDate(validFrom) } });
+  const date = toDbDate(validFrom);
+  await tx.objectStatusPeriod.createMany({
+    data: objectIds.map((objectId) => ({ ...fields, objectId, validFrom: date })),
+  });
 }
 
-export async function closeStatusPeriod(tx: DbOrTx, objectId: string, validTo: string): Promise<void> {
+export async function closeStatusPeriods(tx: DbOrTx, objectIds: string[], validTo: string): Promise<void> {
   await tx.objectStatusPeriod.updateMany({
-    where: { objectId, validTo: null },
+    where: { objectId: { in: objectIds }, validTo: null },
     data: { validTo: toDbDate(validTo) },
   });
 }
@@ -141,14 +167,14 @@ export async function closeStatusPeriod(tx: DbOrTx, objectId: string, validTo: s
 // of the name stays open across a change of status
 export async function mirrorStatus(
   tx: DbOrTx,
-  id: string,
+  ids: string[],
   period: NewStatusPeriod,
   updatedBy: string | null,
 ): Promise<void> {
   const validFrom = toDbDate(period.validFrom);
   const isOff = period.status === "disconnected";
-  await tx.monitoredObject.update({
-    where: { id },
+  await tx.monitoredObject.updateMany({
+    where: { id: { in: ids } },
     data: {
       status: period.status,
       statusFrom: validFrom,
@@ -230,13 +256,46 @@ export async function followTariff(
   });
 }
 
+// The tracker that stood on the object last: for an object back from the archive without one (D71)
+export async function lastDeviceImei(tx: DbOrTx, objectId: string): Promise<string | null> {
+  const row = await tx.deviceInstallation.findFirst({
+    where: { objectId },
+    orderBy: [{ validFrom: "desc" }, { id: "desc" }],
+    select: { device: { select: { imei: true } } },
+  });
+  return row?.device.imei ?? null;
+}
+
+// A new name is a change of the record: an open form of «Змінити» with the old one must not write it back (D59)
+function renamedTo(name: string) {
+  return { name, nameNorm: normalizeName(name), version: { increment: 1 } };
+}
+
 export async function setCurrentDevice(
   tx: DbOrTx,
   id: string,
-  currentDeviceId: string,
+  change: { currentDeviceId: string; name?: string },
   updatedBy: string | null,
 ): Promise<void> {
-  await tx.monitoredObject.update({ where: { id }, data: { currentDeviceId, updatedBy } });
+  const { currentDeviceId, name } = change;
+  const renamed = name === undefined ? {} : renamedTo(name);
+  await tx.monitoredObject.update({ where: { id }, data: { currentDeviceId, ...renamed, updatedBy } });
+}
+
+// П26: the object on a tracker, if it goes by the IMEI the tracker had
+export async function renameByTrackerImei(
+  tx: DbOrTx,
+  deviceId: string,
+  imeis: { from: string; to: string },
+  updatedBy: string | null,
+): Promise<{ id: string; subscriberId: string } | null> {
+  const object = await tx.monitoredObject.findFirst({
+    where: { currentDeviceId: deviceId, name: imeis.from },
+    select: { id: true, subscriberId: true },
+  });
+  if (!object) return null;
+  await tx.monitoredObject.update({ where: { id: object.id }, data: { ...renamedTo(imeis.to), updatedBy } });
+  return object;
 }
 
 export interface AddonPeriod {

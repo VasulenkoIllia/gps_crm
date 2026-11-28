@@ -71,7 +71,8 @@ const BILL_FIELDS = [
 const REQUIRED_BY_METHOD: Record<PaymentMethod, readonly { field: keyof PaymentFields; message: string }[]> = {
   invoice: BILL_FIELDS,
   vchasno: [...BILL_FIELDS, { field: "vchasnoEmail", message: VCHASNO_EMAIL_REQUIRED }],
-  iban: [{ field: "detailsContact", message: DETAILS_CONTACT_REQUIRED }],
+  // К10 (D93): the details go to the contacts that get the notices of payment, so nothing more is asked
+  iban: [],
 };
 
 // П8: what the form of payment cannot go without
@@ -96,6 +97,15 @@ export const firstPayerFields = {
 
 export const firstPayerSchema = z.strictObject(firstPayerFields);
 export type FirstPayer = z.infer<typeof firstPayerSchema>;
+
+// payers.md П2: the first payer is the client itself, so a bill goes to the client's name unless another full legal
+// name came with it (К9: the form of a new client no longer asks for one)
+export function firstPayerOf(client: { name: string; taxId?: string | null; payer: FirstPayer }) {
+  const { name, payer } = client;
+  const isBill = REQUIRED_BY_METHOD[payer.paymentMethod].some(({ field }) => field === "legalName");
+  // A name of spaces trims to an empty one, and that is no name either
+  return { ...payer, name, taxId: client.taxId ?? null, legalName: payer.legalName || (isBill ? name : null) };
+}
 
 export const payerCreateSchema = z
   .strictObject({
@@ -122,7 +132,7 @@ export const payerUpdateSchema = z
   .superRefine(refinePayment);
 export type PayerUpdate = z.infer<typeof payerUpdateSchema>;
 
-const payerClientSchema = z.strictObject({ id: z.string(), name: z.string(), code: z.number() });
+const payerClientSchema = z.strictObject({ id: z.string(), name: z.string(), code: z.string() });
 
 // The clients a payer row carries: a payer of more is a rare thing, and the list says «і ще» past it (D90)
 export const PAYER_CLIENTS_MAX = 30;

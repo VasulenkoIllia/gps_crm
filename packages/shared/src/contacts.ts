@@ -21,7 +21,7 @@ export const CONTACT_STATUS_META = {
 
 export const CRM_URL_TEXT = "Вставте повне посилання з CRM, наприклад https://…";
 
-export const crmUrlSchema = z
+const crmUrlSchema = z
   .string({ error: CRM_URL_TEXT })
   .trim()
   .max(URL_MAX_LENGTH, LONG_VALUE)
@@ -29,6 +29,11 @@ export const crmUrlSchema = z
 
 // A form holds "" for a field it left alone, and "" is no email, no phone and no chat id
 export const blankToNull = (value: unknown) => (value === "" ? null : value);
+// For a text a field may leave out: spaces alone say nothing either
+export const spacesToNull = (value: unknown) => (typeof value === "string" && !value.trim() ? null : value);
+
+// К10 (D93): a client and a contact may go without a link to the CRM
+export const optionalCrmUrlSchema = z.preprocess(spacesToNull, crmUrlSchema.nullable());
 
 export const contactNameSchema = z
   .string({ error: NAME_REQUIRED })
@@ -39,22 +44,27 @@ export const contactNameSchema = z
 export const positionSchema = z.string().trim().max(POSITION_MAX_LENGTH, LONG_VALUE);
 export const contactEmailSchema = z.preprocess(blankToNull, emailSchema.nullable());
 export const secondPhoneSchema = z.preprocess(blankToNull, phoneSchema.nullable());
-export const telegramChatIdSchema = z.preprocess(
+// A chat as the CRM gives it, a number or a Bitrix24 open line code such as `imol|telegrambot|...` with Latin
+// letters; spaces alone are no chat either
+const chatIdSchema = z.preprocess(
   blankToNull,
-  z
-    .string()
-    .trim()
-    .regex(/^-?\d{1,20}$/, "Telegram Chat ID складається з цифр")
-    .nullable(),
+  z.string().trim().max(CHAT_ID_MAX_LENGTH, LONG_VALUE).nullable().transform(emptyToNull),
 );
-export const viberChatIdSchema = z.preprocess(
-  blankToNull,
-  z.string().trim().max(CHAT_ID_MAX_LENGTH, LONG_VALUE).nullable(),
-);
-const channelSchema = z.enum(CONTACT_CHANNEL_KEYS, { error: "Оберіть канал повідомлень" });
+export const telegramChatIdSchema = chatIdSchema;
+export const viberChatIdSchema = chatIdSchema;
+export const CHANNELS_REQUIRED = "Оберіть хоча б один канал повідомлень";
+// D93, К10 (owner, 26.11.2026): several channels at once, all equal; kept in the order of CONTACT_CHANNELS, once each
+const channelsSchema = z
+  .array(z.enum(CONTACT_CHANNEL_KEYS, { error: CHANNELS_REQUIRED }), { error: CHANNELS_REQUIRED })
+  .min(1, CHANNELS_REQUIRED)
+  .transform((chosen) => CONTACT_CHANNEL_KEYS.filter((key) => chosen.includes(key)));
+
+export function channelsText(channels: ContactChannel[]): string {
+  return channels.map((channel) => CONTACT_CHANNELS[channel]).join(", ");
+}
 
 interface ChannelFields {
-  channel: ContactChannel;
+  channels: ContactChannel[];
   email?: string | null;
   telegramChatId?: string | null;
   viberChatId?: string | null;
@@ -66,19 +76,23 @@ const REQUIRED_BY_CHANNEL: Record<ContactChannel, { field: keyof ChannelFields; 
   email: { field: "email", message: "Для каналу Email вкажіть адресу" },
 };
 
-// П4: what the chosen channel cannot go without
-export function channelProblem(contact: ChannelFields): { field: string; message: string } | null {
-  const required = REQUIRED_BY_CHANNEL[contact.channel];
-  return contact[required.field] ? null : required;
+// П4: the text of what a chosen channel cannot go without
+export function channelRequirementText(channel: ContactChannel): string {
+  return REQUIRED_BY_CHANNEL[channel].message;
+}
+
+// П4: every chosen channel wants its own identifier
+function channelProblems(contact: ChannelFields): { field: string; message: string }[] {
+  return contact.channels.map((channel) => REQUIRED_BY_CHANNEL[channel]).filter(({ field }) => !contact[field]);
 }
 
 const refineChannel = (contact: ChannelFields, context: z.RefinementCtx) => {
-  const problem = channelProblem(contact);
-  if (problem) context.addIssue({ code: "custom", path: [problem.field], message: problem.message });
+  for (const { field, message } of channelProblems(contact))
+    context.addIssue({ code: "custom", path: [field], message });
 };
 
 const channelFields = {
-  channel: channelSchema,
+  channels: channelsSchema,
   email: contactEmailSchema.optional(),
   telegramChatId: telegramChatIdSchema.optional(),
   viberChatId: viberChatIdSchema.optional(),
@@ -90,6 +104,8 @@ export const firstContactSchema = z
     fullName: contactNameSchema,
     position: positionSchema.nullish().transform(emptyToNull),
     phone: phoneSchema,
+    // Left out, the first person takes the link of the client (subscribers.md §5)
+    crmUrl: optionalCrmUrlSchema.optional(),
     ...channelFields,
   })
   .superRefine(refineChannel);
@@ -100,7 +116,7 @@ const contactFieldsInput = {
   position: positionSchema.nullish().transform(emptyToNull),
   phone: phoneSchema,
   phone2: secondPhoneSchema.optional(),
-  crmUrl: crmUrlSchema,
+  crmUrl: optionalCrmUrlSchema.optional(),
   isPrimary: z.boolean().default(false),
   billingNotify: z.boolean().default(true),
   techNotify: z.boolean().default(true),
@@ -119,13 +135,13 @@ export const contactUpdateSchema = z
     position: positionSchema.nullable().transform(emptyToNull),
     phone: phoneSchema,
     phone2: secondPhoneSchema,
-    crmUrl: crmUrlSchema,
+    crmUrl: optionalCrmUrlSchema,
     isPrimary: z.boolean(),
     billingNotify: z.boolean(),
     techNotify: z.boolean(),
     isActive: z.boolean(),
     note: noteTextSchema.nullable().transform(emptyToNull),
-    channel: channelSchema,
+    channels: channelsSchema,
     email: contactEmailSchema,
     telegramChatId: telegramChatIdSchema,
     viberChatId: viberChatIdSchema,
@@ -145,8 +161,8 @@ const contactSchema = z.strictObject({
   email: z.string().nullable(),
   telegramChatId: z.string().nullable(),
   viberChatId: z.string().nullable(),
-  // Empty only after the transfer of data (D36): the form asks for them
-  channel: z.enum(CONTACT_CHANNEL_KEYS).nullable(),
+  // Empty only after the transfer of data (D36): the form asks for one at least
+  channels: z.array(z.enum(CONTACT_CHANNEL_KEYS)),
   crmUrl: z.string().nullable(),
   isPrimary: z.boolean(),
   billingNotify: z.boolean(),

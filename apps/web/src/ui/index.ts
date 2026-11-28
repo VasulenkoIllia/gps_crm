@@ -1,6 +1,7 @@
 export { BrandMark } from "./BrandMark";
 export { Code, DigitsText } from "./Code";
 export { ConfirmAction } from "./ConfirmAction";
+export { ColumnsButton, type ColumnChoice, type ColumnsButtonProps } from "./ColumnsButton";
 export { CopyButton } from "./CopyButton";
 export { DataTable, type DataTableColumn, type TableSort } from "./DataTable";
 export { DateFilter } from "./DateFilter";
@@ -16,6 +17,7 @@ export { ExternalLink } from "./ExternalLink";
 export { ErrorBoundary } from "./ErrorBoundary";
 export { FactList, type Fact } from "./FactList";
 export { FileInput } from "./FileInput";
+export { FileListInput } from "./FileListInput";
 export { FilterBar } from "./FilterBar";
 export { FilterField } from "./FilterField";
 export { ARCHIVE_FILTER, FilterSelect } from "./FilterSelect";

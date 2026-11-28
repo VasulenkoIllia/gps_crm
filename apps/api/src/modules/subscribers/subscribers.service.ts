@@ -1,7 +1,8 @@
 import {
   dateText,
-  isTariffDateAllowed,
+  firstPayerOf,
   planVersion,
+  seriesCode,
   todayKyiv,
   valueSince,
   type CreatedSubscriber,
@@ -36,7 +37,8 @@ const CODE_ATTEMPTS = 20;
 // Fifty people in one series queue on its row: each waits its turn instead of failing on the pool's short default
 const CREATE_TRANSACTION = { maxWait: 10_000, timeout: 10_000 };
 const MANAGER_TEXT = "Оберіть менеджера";
-const UPDATED_FIELDS = ["type", "name", "taxId", "crmUrl", "graceDays", "discountKop", "legacyCode", "note"] as const;
+const UPDATED_FIELDS = ["type", "name", "taxId", "crmUrl", "graceDays", "discountKop", "note"] as const;
+const NO_SERIES_TEXT = "Для цієї програми й типу немає серії ID: вкажіть ID або призначте серію на екрані «Серії ID»";
 
 type SubscriberDeps = Pick<AppDeps, "db" | "config">;
 
@@ -47,9 +49,9 @@ function leadsTo(url: string, crmUrl: string): boolean {
   return target?.origin === crm.origin && target.pathname.startsWith(crm.pathname);
 }
 
-// П13
-function assertCrmAddress(config: AppConfig, url: string): void {
-  if (!config.crmUrl || leadsTo(url, config.crmUrl)) return;
+// П13: a link is not required (К10 of D93), but one that is there leads to the CRM
+function assertCrmAddress(config: AppConfig, url: string | null | undefined): void {
+  if (!url || !config.crmUrl || leadsTo(url, config.crmUrl)) return;
   const message = `Посилання має вести на ${config.crmUrl}`;
   throw new AppError(422, "crm_url_foreign", message, { crmUrl: message });
 }
@@ -65,13 +67,6 @@ function nameFor(scope: RecordScope, holder: { name: string } | null): string | 
   return scope.managerId ? null : (holder?.name ?? null);
 }
 
-function legacyTaken(holderName: string | null): AppError {
-  const message = holderName
-    ? `Цей старий номер уже має клієнт «${holderName}»`
-    : "Цей старий номер уже має інший клієнт";
-  return new AppError(409, "legacy_code_taken", message, { legacyCode: message });
-}
-
 function codeTaken(holderName: string | null): AppError {
   const message = holderName ? `ID уже використовує клієнт «${holderName}»` : "ID уже використовує інший клієнт";
   return new AppError(409, "code_taken", message, { code: message });
@@ -81,34 +76,46 @@ function seriesProblem(message: string): AppError {
   return new AppError(409, "series_unavailable", message);
 }
 
-async function assertLegacyFree(tx: DbOrTx, scope: RecordScope, legacyCode: string | null): Promise<void> {
-  if (!legacyCode) return;
-  const holder = await repo.findLegacyHolder(tx, legacyCode);
-  if (holder) throw legacyTaken(nameFor(scope, holder));
-}
-
 // Under the row lock of the series. A skipped number stays behind for good: only a person sets the counter back.
-async function issueCode(
-  tx: DbOrTx,
-  scope: RecordScope,
-  idSeries: IdSeries,
-  input: repo.NewSubscriber,
-): Promise<CreatedSubscriber> {
+async function issueCode(tx: DbOrTx, idSeries: IdSeries, input: repo.NewSubscriber): Promise<CreatedSubscriber> {
   for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt += 1) {
-    const code = idSeries.nextNumber + attempt;
-    if (code > idSeries.rangeTo) {
+    const number = idSeries.nextNumber + attempt;
+    if (number > idSeries.rangeTo) {
       throw seriesProblem(`Серія «${idSeries.name}» вичерпана. Розширте її на екрані «Серії ID»`);
     }
+    const code = seriesCode(idSeries.prefix, number);
     const id = await repo.insertSubscriber(tx, input, code);
     if (id) {
-      await series.advanceSeries(tx, idSeries.id, code + 1);
+      await series.advanceSeries(tx, idSeries.id, number + 1);
       return { id, code };
-    }
-    if (input.legacyCode && !(await repo.findCodeHolder(tx, code))) {
-      throw legacyTaken(nameFor(scope, await repo.findLegacyHolder(tx, input.legacyCode)));
     }
   }
   throw seriesProblem(`У серії «${idSeries.name}» ${CODE_ATTEMPTS} номерів підряд зайняті. Змініть наступний номер`);
+}
+
+// К10 of D93: the ID a person typed in the form, wherever it falls; the counter of a series stays where it was
+async function insertTypedCode(
+  tx: DbOrTx,
+  scope: RecordScope,
+  code: string,
+  input: repo.NewSubscriber,
+): Promise<CreatedSubscriber> {
+  const id = await repo.insertSubscriber(tx, input, code);
+  if (!id) throw codeTaken(nameFor(scope, await repo.findCodeHolder(tx, code)));
+  return { id, code };
+}
+
+// The series of the program and the type, locked, or what the journal says of an ID typed by hand
+async function createdWithCode(
+  tx: DbOrTx,
+  scope: RecordScope,
+  input: SubscriberCreate,
+  subscriber: repo.NewSubscriber,
+): Promise<{ created: CreatedSubscriber; seriesName: string | null }> {
+  if (input.code) return { created: await insertTypedCode(tx, scope, input.code, subscriber), seriesName: null };
+  const idSeries = await series.lockSeriesOf(tx, input.programId, input.type);
+  if (!idSeries) throw new AppError(422, "series_missing", NO_SERIES_TEXT, { code: NO_SERIES_TEXT });
+  return { created: await issueCode(tx, idSeries, subscriber), seriesName: idSeries.name };
 }
 
 function tariffLabel(tariff: SelectedTariff): string {
@@ -119,7 +126,7 @@ interface CreatedParts {
   subscriber: CreatedSubscriber;
   contactId: string;
   payerId: string;
-  seriesName: string;
+  seriesName: string | null;
   tariff: SelectedTariff;
   managerName: string;
 }
@@ -136,7 +143,7 @@ function recordCreated(tx: DbOrTx, context: ActivityContext, input: SubscriberCr
       details: {
         label: input.name,
         code: subscriber.code,
-        series: seriesName,
+        ...(seriesName ? { series: seriesName } : {}),
         manager: managerName,
         tariff: tariffLabel(tariff),
         validFrom: input.tariffValidFrom,
@@ -165,7 +172,8 @@ async function createFirstContact(tx: DbOrTx, id: string, input: SubscriberCreat
     id,
     {
       ...input.contact,
-      crmUrl: input.crmUrl,
+      // The person's own page in the CRM, or the client's one, as the first person had it before К10 of D93
+      crmUrl: input.contact.crmUrl ?? input.crmUrl ?? null,
       isPrimary: true,
       billingNotify: true,
       techNotify: true,
@@ -177,22 +185,21 @@ async function createFirstContact(tx: DbOrTx, id: string, input: SubscriberCreat
 
 // payers.md П2: the most frequent case, the client pays for itself
 async function createFirstPayer(tx: DbOrTx, id: string, input: SubscriberCreate, createdBy: string | null) {
-  const payerId = await payers.createPayer(tx, { ...input.payer, name: input.name, taxId: input.taxId }, createdBy);
+  const payerId = await payers.createPayer(tx, firstPayerOf(input), createdBy);
   await payers.linkPayer(tx, payerId, id, createdBy);
   return payerId;
 }
 
 function newSubscriberOf(input: SubscriberCreate, managerId: string, createdBy: string | null): repo.NewSubscriber {
-  const { type, name, crmUrl, graceDays, discountKop, legacyCode, note, programId, tariffId } = input;
+  const { type, name, crmUrl, graceDays, discountKop, note, programId, tariffId } = input;
   return {
     type,
     name,
     taxId: input.taxId ?? null,
-    crmUrl,
+    crmUrl: crmUrl ?? null,
     managerId,
     graceDays,
     discountKop,
-    legacyCode,
     note,
     programId,
     tariffId,
@@ -215,14 +222,16 @@ export function createSubscriber(
     // The tariff before the series, always: two creations then never hold them the other way round
     const tariff = await selectTariff(tx, input.programId, input.tariffId);
     const managerName = await requireManager(tx, managerId);
-    await assertLegacyFree(tx, scope, input.legacyCode);
-    const idSeries = await series.lockSeriesOfType(tx, input.type);
-    if (!idSeries) throw seriesProblem(`Тип ${input.type} не має серії. Призначте її на екрані «Серії ID»`);
-    const subscriber = await issueCode(tx, scope, idSeries, newSubscriberOf(input, managerId, actorId));
+    const { created: subscriber, seriesName } = await createdWithCode(
+      tx,
+      scope,
+      input,
+      newSubscriberOf(input, managerId, actorId),
+    );
     await repo.openTariffPeriod(tx, subscriber.id, tariff.id, input.tariffValidFrom, actorId);
     const contactId = await createFirstContact(tx, subscriber.id, input, actorId);
     const payerId = await createFirstPayer(tx, subscriber.id, input, actorId);
-    const parts = { subscriber, contactId, payerId, seriesName: idSeries.name, tariff, managerName };
+    const parts = { subscriber, contactId, payerId, seriesName, tariff, managerName };
     await recordCreated(tx, context, input, parts);
     return subscriber;
   }, CREATE_TRANSACTION);
@@ -236,32 +245,26 @@ export async function updateSubscriber(
   input: SubscriberUpdate,
 ): Promise<void> {
   assertCrmAddress(deps.config, input.crmUrl);
-  await deps.db
-    .$transaction(async (tx) => {
-      const before = await requireLiveSubscriber(tx, id, scope);
-      assertVersion(before, input.version);
-      const isNewManager = before.managerId !== input.managerId;
-      const manager = isNewManager ? await requireManager(tx, input.managerId) : before.managerName;
-      const changes = {
-        ...changedFields(before, input, [...UPDATED_FIELDS]),
-        ...(isNewManager ? { manager: [before.managerName, manager] as [string, string] } : {}),
-      };
-      if (!hasChanges(changes)) return;
-      await repo.updateSubscriber(tx, id, input, actorIdOf(context));
-      await recordActivity(tx, context, {
-        action: "subscriber.updated",
-        entityType: "subscriber",
-        entityId: id,
-        subscriberId: id,
-        details: { label: input.name },
-        changes,
-      });
-    })
-    .catch(async (error: unknown) => {
-      // The only unique column this write touches
-      if (!isUniqueViolation(error) || !input.legacyCode) throw error;
-      throw legacyTaken(nameFor(scope, await repo.findLegacyHolder(deps.db, input.legacyCode)));
+  await deps.db.$transaction(async (tx) => {
+    const before = await requireLiveSubscriber(tx, id, scope);
+    assertVersion(before, input.version);
+    const isNewManager = before.managerId !== input.managerId;
+    const manager = isNewManager ? await requireManager(tx, input.managerId) : before.managerName;
+    const changes = {
+      ...changedFields(before, input, [...UPDATED_FIELDS]),
+      ...(isNewManager ? { manager: [before.managerName, manager] as [string, string] } : {}),
+    };
+    if (!hasChanges(changes)) return;
+    await repo.updateSubscriber(tx, id, input, actorIdOf(context));
+    await recordActivity(tx, context, {
+      action: "subscriber.updated",
+      entityType: "subscriber",
+      entityId: id,
+      subscriberId: id,
+      details: { label: input.name },
+      changes,
     });
+  });
 }
 
 export async function changeSubscriberCode(
@@ -292,8 +295,8 @@ export async function changeSubscriberCode(
     });
 }
 
-// П25, П27. A past version stays as it was: a new one goes on top of what has not begun yet, or replaces the one of the
-// same date. That one, and one that never began, closes on its own start: an empty period that overlaps nothing.
+// П25, П27. A past version stays as it was. A new one replaces the one of the same date and every one that has not begun
+// (one change is planned at a time, К7 of D93); those close on their own start: an empty period that overlaps nothing.
 async function rewritePeriods(tx: DbOrTx, subscriberId: string, validFrom: string, today: string): Promise<void> {
   const periods = await repo.findTariffPeriods(tx, subscriberId);
   const { blockedBy, closings } = planVersion(periods, validFrom, today);
@@ -320,8 +323,6 @@ export async function changeSubscriberTariff(
   const today = todayKyiv();
   await deps.db.$transaction(async (tx) => {
     const before = await requireLiveSubscriber(tx, id, scope);
-    // The schema has checked it too, against the moment the request was parsed
-    if (!isTariffDateAllowed(input.validFrom, today)) throw new AppError(400, "validation_failed", "Некоректна дата");
     const tariff = await selectTariff(tx, input.programId, input.tariffId);
     const actorId = actorIdOf(context);
     await rewritePeriods(tx, id, input.validFrom, today);

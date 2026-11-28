@@ -17,8 +17,9 @@ import {
   type SubscriberList,
 } from "@gps_crm/shared";
 import type { FastifyInstance } from "fastify";
-import { activityContext, can, recordScope } from "../../core/access/access.js";
+import { activityContext, can, recordScope, requireAuth } from "../../core/access/access.js";
 import { API_PREFIX } from "../../core/deps.js";
+import { AppError } from "../../core/errors.js";
 import { parseInput } from "../../core/http/validate.js";
 import { archiveSubscriber, deleteSubscriber, restoreRecord, type PackageDeps } from "./archive.service.js";
 import { changing, creating, idOf } from "../../core/http/route-helpers.js";
@@ -40,6 +41,7 @@ import {
 } from "./subscribers.read.service.js";
 
 const PATH = `${API_PREFIX}/subscribers`;
+const CODE_BY_HAND_TEXT = "Вказати ID вручну може лише той, кому дозволено ручну зміну ID";
 
 export function registerSubscriberRoutes(app: FastifyInstance, deps: PackageDeps): void {
   const read = { config: { access: can("subscribers.read") } };
@@ -76,6 +78,10 @@ export function registerSubscriberRoutes(app: FastifyInstance, deps: PackageDeps
     write,
     creating((request) => {
       const input = parseInput(subscriberCreateSchema, request.body);
+      // К10 of D93: an ID typed in the form is an ID by hand, as its change in the card is
+      if (input.code && !requireAuth(request).permissions.has("subscribers.code.change")) {
+        throw new AppError(403, "forbidden", CODE_BY_HAND_TEXT, { code: CODE_BY_HAND_TEXT });
+      }
       return createSubscriber(deps, activityContext(request), recordScope(request), input);
     }),
   );

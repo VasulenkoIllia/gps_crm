@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDays, firstOfNextMonth, todayKyiv } from "./dates.ts";
 import {
+  clientObjectsStatusSchema,
   objectListQuerySchema,
   nextObjectStatuses,
   objectCreateSchema,
@@ -31,6 +32,18 @@ describe("objectCreateSchema", () => {
     expect(objectCreateSchema.safeParse(form).success).toBe(true);
   });
 
+  it("takes an object without a name, and spaces as no name (О2)", () => {
+    for (const name of [undefined, null, "", "   "]) {
+      expect(objectCreateSchema.parse({ ...form, name }).name ?? null).toBeNull();
+    }
+    const withoutName: Partial<typeof form> = { ...form };
+    delete withoutName.name;
+    expect(objectCreateSchema.parse(withoutName).name).toBeUndefined();
+    expect(objectCreateSchema.parse({ ...form, name: " Вантажівка " }).name).toBe("Вантажівка");
+    expect(objectCreateSchema.safeParse({ ...form, name: 123 }).success).toBe(false);
+    expect(objectCreateSchema.safeParse({ ...form, name: "я".repeat(301) }).success).toBe(false);
+  });
+
   it("wants the date a tracker went on", () => {
     const { success, error } = objectCreateSchema.safeParse({ ...form, installedOn: "" });
     expect(success).toBe(false);
@@ -50,11 +63,14 @@ describe("objectCreateSchema", () => {
     expect(objectCreateSchema.safeParse({ ...form, installedOn: earlier }).success).toBe(false);
   });
 
-  it("refuses a date ahead for a status, and allows the next month for an own tariff", () => {
+  it("refuses a date ahead for a status, and allows any day ahead for an own tariff", () => {
     const next = firstOfNextMonth(TODAY);
     expect(objectCreateSchema.safeParse({ ...form, statusFrom: next }).success).toBe(false);
     const ownTariff = { programId: SOME_ID, tariffId: SOME_ID, validFrom: next };
     expect(objectCreateSchema.safeParse({ ...form, ownTariff }).success).toBe(true);
+    // D93, К7 (owner, 26.11.2026): every date of a tariff goes by one rule, any day ahead
+    const later = { ...ownTariff, validFrom: addDays(next, 1) };
+    expect(objectCreateSchema.safeParse({ ...form, ownTariff: later }).success).toBe(true);
   });
 });
 
@@ -63,6 +79,16 @@ describe("objectStatusChangeSchema", () => {
     const change = { status: "disconnected", validFrom: TODAY };
     expect(objectStatusChangeSchema.safeParse(change).success).toBe(false);
     expect(objectStatusChangeSchema.safeParse({ ...change, reasonId: SOME_ID }).success).toBe(true);
+  });
+});
+
+describe("clientObjectsStatusSchema", () => {
+  it("takes a pause and a return to work, a day ahead neither (К11)", () => {
+    const change = { subscriberId: SOME_ID, status: "suspended", validFrom: TODAY };
+    expect(clientObjectsStatusSchema.safeParse(change).success).toBe(true);
+    expect(clientObjectsStatusSchema.safeParse({ ...change, status: "active" }).success).toBe(true);
+    expect(clientObjectsStatusSchema.safeParse({ ...change, status: "disconnected" }).success).toBe(false);
+    expect(clientObjectsStatusSchema.safeParse({ ...change, validFrom: addDays(TODAY, 1) }).success).toBe(false);
   });
 });
 
@@ -108,7 +134,13 @@ describe("replaceDeviceSchema", () => {
 describe("nextObjectStatuses", () => {
   it("leaves a disconnected object one way", () => {
     expect(nextObjectStatuses("disconnected")).toEqual(["active"]);
-    expect(nextObjectStatuses("active")).toEqual(["suspended", "disconnected"]);
+    expect(nextObjectStatuses("active")).toEqual(["suspended", "repair", "disconnected"]);
+  });
+
+  // О3 (D93): a repair comes and goes as a pause does
+  it("lets a working object go to repair and come back", () => {
+    expect(nextObjectStatuses("suspended")).toEqual(["active", "repair", "disconnected"]);
+    expect(nextObjectStatuses("repair")).toEqual(["active", "suspended", "disconnected"]);
   });
 });
 

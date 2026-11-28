@@ -1,4 +1,4 @@
-import type { ContactCreate, ContactList, ContactUpdate } from "@gps_crm/shared";
+import { channelsText, type ContactCreate, type ContactList, type ContactUpdate } from "@gps_crm/shared";
 import type { RecordScope } from "../../core/access/access.js";
 import {
   actorIdOf,
@@ -23,7 +23,7 @@ const UPDATED_FIELDS = [
   "email",
   "telegramChatId",
   "viberChatId",
-  "channel",
+  "channels",
   "crmUrl",
   "billingNotify",
   "techNotify",
@@ -101,7 +101,13 @@ export async function updateContact(
     const before = await lockContact(tx, id, scope);
     assertVersion(before, input.version);
     if (before.isPrimary && !input.isPrimary) throw primaryNeeded();
-    const changes = changedFields(before, input, [...UPDATED_FIELDS]);
+    // D93, К10: a list compares and reads in the journal as its text, «Telegram, Email»; none after the transfer of data
+    // reads as no value, the way an empty field does
+    const changes = changedFields(
+      { ...before, channels: channelsText(before.channels) || null },
+      { ...input, channels: channelsText(input.channels) },
+      [...UPDATED_FIELDS],
+    );
     const actorId = actorIdOf(context);
     if (hasChanges(changes)) {
       await repo.updateContact(tx, id, { ...input, isPrimary: before.isPrimary }, actorId);

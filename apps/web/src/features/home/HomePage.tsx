@@ -1,10 +1,10 @@
-import { activityActionLabel, activityActorLabel, type Home, type RecentRecord } from "@gps_crm/shared";
+import { OBJECT_STATUS_KEYS, type Home, type ObjectStatus, type ProgramCounts } from "@gps_crm/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Skeleton } from "antd";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useCan } from "../../lib/session";
-import { DateTimeText, EntityLink, LoadError, NoAccess, PageHeader, Panel } from "../../ui";
+import { LoadError, NoAccess, PageHeader, Panel } from "../../ui";
 import { ObjectCreateDrawer } from "../objects/ObjectCreateDrawer";
 import { GlobalSearch } from "../search/GlobalSearch";
 import { SubscriberCreateDrawer } from "../subscribers/SubscriberCreateDrawer";
@@ -32,55 +32,36 @@ function Counters({ counts }: { counts: Home["counts"] }) {
   );
 }
 
-function recordLink(record: RecentRecord): string {
-  return record.kind === "object" ? `/objects/${record.id}` : `/subscribers/${record.id}`;
-}
+// D93, Г1-Г3: each number opens the list it counts; a record, so a new status needs its tile
+const OBJECT_TILE_LABELS: Record<ObjectStatus, string> = {
+  active: "Активні об'єкти",
+  suspended: "Призупинені об'єкти",
+  repair: "Об'єкти на ремонті",
+  disconnected: "Відключені об'єкти",
+};
 
-function RecentRecords({ records }: { records: RecentRecord[] }) {
+function ProgramPanel({ program }: { program: ProgramCounts }) {
+  const { id, name, clients, objects } = program;
+  const tiles = [
+    { label: "Клієнти", to: `/subscribers?programId=${id}`, count: clients },
+    ...(objects
+      ? OBJECT_STATUS_KEYS.map((status) => ({
+          label: OBJECT_TILE_LABELS[status],
+          to: `/objects?programId=${id}&status=${status}`,
+          count: objects[status],
+        }))
+      : []),
+  ];
   return (
-    <Panel title="Мої останні записи">
-      {records.length > 0 ? (
-        <ul className="simple-list">
-          {records.map((record) => (
-            <li key={`${record.kind}:${record.id}`}>
-              <EntityLink to={recordLink(record)}>{record.name}</EntityLink>
-              <div className="list-meta">
-                {record.kind === "object"
-                  ? `Об'єкт клієнта ${record.subscriberCode}`
-                  : `Клієнт ${record.subscriberCode}`}
-                {record.isArchived && ", в архіві"}, <DateTimeText value={record.changedAt} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="list-meta">Тут з'являться клієнти й об'єкти, які ви змінюватимете.</p>
-      )}
-    </Panel>
-  );
-}
-
-function RecentActivity({ events }: { events: NonNullable<Home["recentActivity"]> }) {
-  return (
-    <Panel title="Останні зміни">
-      {events.length > 0 ? (
-        <ul className="simple-list">
-          {events.map((event) => (
-            <li key={event.id}>
-              {activityActionLabel(event.action)}
-              {event.entityLabel && `: ${event.entityLabel}`}
-              <div className="list-meta">
-                <DateTimeText value={event.occurredAt} />, {activityActorLabel(event)}
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="list-meta">Змін ще немає</p>
-      )}
-      <Link to="/activity" className="panel-link">
-        Увесь журнал
-      </Link>
+    <Panel title={name}>
+      <div className="home-stats">
+        {tiles.map(({ label, to, count }) => (
+          <Link key={to} to={to} className="home-stat">
+            <span className="list-meta">{label}</span>
+            <span className="home-stat-value">{countText(count)}</span>
+          </Link>
+        ))}
+      </div>
     </Panel>
   );
 }
@@ -116,10 +97,13 @@ function HomeScreen() {
       {home.data && (
         <>
           <Counters counts={home.data.counts} />
-          <div className="panel-grid">
-            <RecentRecords records={home.data.recentRecords} />
-            {home.data.recentActivity && <RecentActivity events={home.data.recentActivity} />}
-          </div>
+          {home.data.programs.length > 0 && (
+            <div className="home-programs">
+              {home.data.programs.map((program) => (
+                <ProgramPanel key={program.id} program={program} />
+              ))}
+            </div>
+          )}
         </>
       )}
     </>

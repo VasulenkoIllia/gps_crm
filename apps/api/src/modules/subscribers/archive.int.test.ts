@@ -10,7 +10,7 @@ const SECOND_CONTACT = {
   fullName: "Другий",
   phone: "0501112233",
   crmUrl: "https://crm.example.test/2",
-  channel: "viber",
+  channels: ["viber"],
   viberChatId: "v-1",
 };
 
@@ -202,6 +202,20 @@ describe("the archive of a client", () => {
     });
   });
 
+  // О3 (D93): an object under repair belongs to a client that goes on
+  it("refuses while an object is under repair, naming it among the counts", async () => {
+    const { id } = await client.createClient();
+    await owner.subscriber.update({ where: { id }, data: { objectsRepair: 1 } });
+
+    const response = await client.call("POST", `/subscribers/${id}/archive`, {});
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: "subscriber_has_objects",
+      message: "Спершу відключіть об'єкти клієнта: активних 0, призупинених 0, на ремонті 1",
+    });
+  });
+
   it("is safe to press twice", async () => {
     const { id } = await client.createClient();
 
@@ -263,7 +277,7 @@ describe("the archive of a client", () => {
 
   describe("deletion", () => {
     it("removes a client made by mistake with all that came with it, and frees the ID", async () => {
-      const { id, code } = await client.createClient({ legacyCode: "S-1" });
+      const { id, code } = await client.createClient({ code: "F7001" });
 
       expect((await client.call("DELETE", `/subscribers/${id}`)).statusCode).toBe(204);
 
@@ -271,8 +285,8 @@ describe("the archive of a client", () => {
       expect(await owner.contact.count()).toBe(0);
       expect(await owner.payer.count()).toBe(0);
       expect(await owner.subscriberTariffPeriod.count()).toBe(0);
-      const other = await client.createClient({ legacyCode: "S-1" });
-      const reused = await client.call("PATCH", `/subscribers/${other.id}/code`, { code: String(code), version: 1 });
+      const other = await client.createClient();
+      const reused = await client.call("PATCH", `/subscribers/${other.id}/code`, { code, version: 1 });
       expect(reused.statusCode).toBe(204);
     });
 

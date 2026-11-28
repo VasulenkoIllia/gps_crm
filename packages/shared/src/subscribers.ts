@@ -1,16 +1,15 @@
 import { z } from "zod";
-import { crmUrlSchema, firstContactSchema } from "./contacts.ts";
-import { businessDateSchema, firstOfNextMonth, todayKyiv } from "./dates.ts";
-import { ID_SERIES_MAX, SUBSCRIBER_TYPE_KEYS, type SubscriberType } from "./id-series.ts";
+import { firstContactSchema, optionalCrmUrlSchema } from "./contacts.ts";
+import { businessDateSchema } from "./dates.ts";
+import { CODE_SORT_FORMAT, SUBSCRIBER_TYPE_KEYS, subscriberCodeSchema, type SubscriberType } from "./id-series.ts";
 import { listCursorSchema, decodeListCursor } from "./list-cursor.ts";
 import { MONEY_MAX_KOP, parseMoneyToKop } from "./money.ts";
-import { paymentProblems, firstPayerSchema } from "./payers.ts";
+import { firstPayerOf, firstPayerSchema, paymentProblems } from "./payers.ts";
 import { BILLING_MODELS, emptyToNull, noteTextSchema, pageOf, versionField, type BillingModel } from "./references.ts";
 import { taxIdSchema } from "./tax-id.ts";
 import type { StatusMeta } from "./users.ts";
 
 const NAME_MAX_LENGTH = 300;
-const LEGACY_CODE_MAX_LENGTH = 100;
 const GRACE_DAYS_MAX = 3_650;
 const SEARCH_MAX_LENGTH = 100;
 const PAGE_DEFAULT = 50;
@@ -20,10 +19,8 @@ const NAME_TEXT = "Вкажіть назву компанії або ПІБ";
 const TAX_ID_REQUIRED = "Вкажіть ЄДРПОУ або ІПН";
 const GRACE_TEXT = "Вкажіть відстрочку в днях: 0 для передплати";
 const DISCOUNT_TEXT = "Знижка не може бути від'ємною";
-const TARIFF_DATE_TEXT = "Оберіть минулу дату, сьогодні або 1-ше число наступного місяця";
 const TARIFF_REQUIRED = "Оберіть тариф";
 const MANAGER_REQUIRED = "Оберіть менеджера";
-const CODE_TEXT = "ID складається лише з цифр, не менше 5, і не починається з нуля";
 const PROGRAM_TEXT = "Оберіть програму";
 const INVALID_ID = "Некоректний ідентифікатор";
 const COUNTER_CURSOR = /^\d+$/;
@@ -57,13 +54,20 @@ export function subscriberStatusMeta(status: SubscriberStatus, objectsTotal: num
 export interface ObjectCounts {
   objectsActive: number;
   objectsSuspended: number;
+  objectsRepair: number;
   objectsDisconnected: number;
 }
 
-// subscribers.md П17: no object at all reads the same as all of them disconnected
-export function deriveSubscriberStatus({ objectsActive, objectsSuspended }: ObjectCounts): SubscriberStatus {
-  if (objectsActive + objectsSuspended === 0) return "disconnected";
-  if (objectsActive === 0) return "suspended";
+// subscribers.md П17: no object at all reads the same as all of them disconnected. An object under repair (О3) stays
+// with the client as an active one does: the client goes on, only its tracker is being fixed.
+export function deriveSubscriberStatus({
+  objectsActive,
+  objectsSuspended,
+  objectsRepair,
+}: ObjectCounts): SubscriberStatus {
+  const working = objectsActive + objectsRepair;
+  if (working + objectsSuspended === 0) return "disconnected";
+  if (working === 0) return "suspended";
   return objectsSuspended > 0 ? "partially_suspended" : "active";
 }
 
@@ -80,14 +84,9 @@ export function paymentFormat(graceDays: number): string {
   return graceDays === 0 ? "Передплата" : `Відстрочка ${daysText(graceDays)}`;
 }
 
-export function isTariffDateAllowed(date: string, today: string): boolean {
-  return date <= today || date === firstOfNextMonth(today);
-}
-
-export const tariffValidFromSchema = businessDateSchema.refine(
-  (date) => isTariffDateAllowed(date, todayKyiv()),
-  TARIFF_DATE_TEXT,
-);
+// D93, К7 (owner, 26.11.2026): one rule for every date of a tariff, of a new client, a change and an object's own: any
+// day, ahead too. A version ahead replaces the one planned before it (`planVersion`)
+export const tariffValidFromSchema = businessDateSchema;
 
 // The field of a form: text, as every sum here, and 0 is a real answer («без знижки»)
 export const discountTextSchema = z.string({ error: DISCOUNT_TEXT }).refine((text) => {
@@ -110,13 +109,11 @@ const discountKopSchema = z
   .int(DISCOUNT_TEXT)
   .min(0, DISCOUNT_TEXT)
   .max(MONEY_MAX_KOP, DISCOUNT_TEXT);
-export const legacyCodeSchema = z.string().trim().max(LEGACY_CODE_MAX_LENGTH, "Занадто довге значення");
 const optionalTaxIdSchema = z.preprocess((value) => (value === "" ? null : value), taxIdSchema.nullable());
 
 const subscriberFields = {
   type: z.enum(SUBSCRIBER_TYPE_KEYS, { error: "Оберіть тип клієнта" }),
   name: subscriberNameSchema,
-  crmUrl: crmUrlSchema,
 };
 
 const refineTaxId = (subscriber: { type: SubscriberType; taxId?: string | null }, context: z.RefinementCtx) => {
@@ -128,24 +125,25 @@ const refineTaxId = (subscriber: { type: SubscriberType; taxId?: string | null }
 export const subscriberCreateSchema = z
   .strictObject({
     ...subscriberFields,
+    // К2, К10 of D93: none takes the next number of the series of the program and the type, one typed is the ID
+    code: subscriberCodeSchema.nullish(),
     taxId: optionalTaxIdSchema.optional(),
+    crmUrl: optionalCrmUrlSchema.optional(),
     // Whoever creates the client, when left out (П14)
     managerId: z.uuid(MANAGER_REQUIRED).optional(),
     graceDays: graceDaysSchema,
     discountKop: discountKopSchema.default(0),
-    legacyCode: legacyCodeSchema.nullish().transform(emptyToNull),
     note: noteTextSchema.nullish().transform(emptyToNull),
     programId: z.uuid(PROGRAM_TEXT),
     tariffId: z.uuid(TARIFF_REQUIRED),
-    tariffValidFrom: tariffValidFromSchema,
+    // К7 (D93): the first tariff may begin on any day ahead; a change of it keeps the rule of П25
+    tariffValidFrom: businessDateSchema,
     contact: firstContactSchema,
     payer: firstPayerSchema,
   })
   .superRefine((subscriber, context) => {
     refineTaxId(subscriber, context);
-    const { legalName, vchasnoEmail, detailsContact, paymentMethod } = subscriber.payer;
-    const payer = { paymentMethod, legalName, vchasnoEmail, detailsContact, taxId: subscriber.taxId };
-    for (const { field, message } of paymentProblems(payer)) {
+    for (const { field, message } of paymentProblems(firstPayerOf(subscriber))) {
       // The tax number of the first payer is the client's own, so that is where a person fixes it
       context.addIssue({ code: "custom", path: field === "taxId" ? ["taxId"] : ["payer", field], message });
     }
@@ -157,10 +155,10 @@ export const subscriberUpdateSchema = z
   .strictObject({
     ...subscriberFields,
     taxId: optionalTaxIdSchema,
+    crmUrl: optionalCrmUrlSchema,
     managerId: z.uuid(MANAGER_REQUIRED),
     graceDays: graceDaysSchema,
     discountKop: discountKopSchema,
-    legacyCode: legacyCodeSchema.nullable().transform(emptyToNull),
     note: noteTextSchema.nullable().transform(emptyToNull),
     ...versionField,
   })
@@ -174,14 +172,6 @@ export const subscriberTariffInputSchema = z.strictObject({
 });
 export type SubscriberTariffInput = z.infer<typeof subscriberTariffInputSchema>;
 
-export const subscriberCodeSchema = z
-  .string({ error: CODE_TEXT })
-  .trim()
-  // Without a leading zero: it would drop on the way to a number, and 00123 is no five-digit ID
-  .regex(/^[1-9]\d{4,14}$/, CODE_TEXT)
-  .transform(Number)
-  .refine((code) => code <= ID_SERIES_MAX, CODE_TEXT);
-
 export const subscriberCodeInputSchema = z.strictObject({ code: subscriberCodeSchema, ...versionField });
 export type SubscriberCodeInput = z.infer<typeof subscriberCodeInputSchema>;
 
@@ -191,7 +181,8 @@ export type SubscriberSort = (typeof SUBSCRIBER_SORTS)[number];
 export const SORT_ORDERS = ["asc", "desc"] as const;
 export type SortOrder = (typeof SORT_ORDERS)[number];
 
-const NUMERIC_SORTS: readonly SubscriberSort[] = ["code", "objects"];
+// What the value of a cursor looks like in each sort that has a column of its own
+const CURSOR_FORMATS: Partial<Record<SubscriberSort, RegExp>> = { code: CODE_SORT_FORMAT, objects: COUNTER_CURSOR };
 
 const listFilters = {
   q: z.string().trim().min(1).max(SEARCH_MAX_LENGTH).optional(),
@@ -215,8 +206,9 @@ export const subscriberListQuerySchema = z
     order: z.enum(SORT_ORDERS).default("asc"),
   })
   .superRefine((query, context) => {
-    if (!query.cursor || !NUMERIC_SORTS.includes(query.sort)) return;
-    if (!COUNTER_CURSOR.test(decodeListCursor(query.cursor).value)) {
+    const format = CURSOR_FORMATS[query.sort];
+    if (!query.cursor || !format) return;
+    if (!format.test(decodeListCursor(query.cursor).value)) {
       context.addIssue({ code: "custom", path: ["cursor"], message: "Некоректний курсор" });
     }
   });
@@ -224,8 +216,7 @@ export type SubscriberListQuery = z.infer<typeof subscriberListQuerySchema>;
 
 const subscriberListItemSchema = z.strictObject({
   id: z.string(),
-  code: z.number(),
-  legacyCode: z.string().nullable(),
+  code: z.string(),
   name: z.string(),
   taxId: z.string().nullable(),
   type: z.enum(SUBSCRIBER_TYPE_KEYS),
@@ -235,6 +226,8 @@ const subscriberListItemSchema = z.strictObject({
   // D91: the day the tariff takes over, later than today for a planned one
   tariffFrom: z.string(),
   objectsActive: z.number(),
+  // D93, О3: a client with only an object under repair is active, so the list says why its active ones are fewer
+  objectsRepair: z.number(),
   objectsTotal: z.number(),
   managerName: z.string(),
   createdAt: z.string(),
@@ -264,8 +257,7 @@ export type TariffVersion = z.infer<typeof tariffVersionSchema>;
 export const subscriberCardSchema = z.strictObject({
   id: z.string(),
   version: z.number(),
-  code: z.number(),
-  legacyCode: z.string().nullable(),
+  code: z.string(),
   type: z.enum(SUBSCRIBER_TYPE_KEYS),
   name: z.string(),
   taxId: z.string().nullable(),
@@ -283,6 +275,7 @@ export const subscriberCardSchema = z.strictObject({
   note: z.string().nullable(),
   objectsActive: z.number(),
   objectsSuspended: z.number(),
+  objectsRepair: z.number(),
   objectsDisconnected: z.number(),
   contractValidUntil: z.string().nullable(),
   contractCount: z.number(),
@@ -292,7 +285,7 @@ export const subscriberCardSchema = z.strictObject({
 });
 export type SubscriberCard = z.infer<typeof subscriberCardSchema>;
 
-export const createdSubscriberSchema = z.strictObject({ id: z.string(), code: z.number() });
+export const createdSubscriberSchema = z.strictObject({ id: z.string(), code: z.string() });
 export type CreatedSubscriber = z.infer<typeof createdSubscriberSchema>;
 
 export const subscriberCodeCheckQuerySchema = z.strictObject({
@@ -312,7 +305,6 @@ export const DUPLICATE_FIELDS = {
   taxId: "ЄДРПОУ / ІПН",
   phone: "Телефон",
   crmUrl: "Посилання на CRM",
-  legacyCode: "Старий номер",
 } as const;
 export type DuplicateField = keyof typeof DUPLICATE_FIELDS;
 
@@ -322,7 +314,6 @@ export const duplicatesQuerySchema = z.strictObject({
   taxId: duplicateValueSchema,
   phone: duplicateValueSchema,
   crmUrl: duplicateValueSchema,
-  legacyCode: duplicateValueSchema,
   excludeId: z.uuid().optional(),
 });
 export type DuplicatesQuery = z.infer<typeof duplicatesQuerySchema>;
@@ -332,7 +323,7 @@ export const duplicateListSchema = z.strictObject({
     z.strictObject({
       field: z.enum(Object.keys(DUPLICATE_FIELDS) as [DuplicateField, ...DuplicateField[]]),
       id: z.string(),
-      code: z.number(),
+      code: z.string(),
       name: z.string(),
     }),
   ),

@@ -54,17 +54,25 @@ test.describe.serial("the search, the home page and the export", () => {
     await expect(page.getByText("Нічого не знайдено. Перевірте номер або назву.")).toBeVisible();
   });
 
-  test("the home page counts the records and keeps the last ones changed", async ({ page }) => {
+  test("the home page counts the records, and the clients and objects of each program", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Головна" })).toBeVisible();
     // The tiles are links now, beside the same words in the menu
     const tiles = page.getByRole("main");
-    await expect(tiles.getByRole("link", { name: /^Клієнти \d+/ })).toBeVisible();
-    await expect(tiles.getByRole("link", { name: /^Активні об'єкти \d+/ })).toBeVisible();
-    const recent = page.getByRole("region", { name: "Мої останні записи" });
-    await expect(recent.getByRole("link").first()).toHaveText(CLIENT);
-    await expect(page.getByRole("link", { name: "Увесь журнал" })).toBeVisible();
+    await expect(tiles.getByRole("link", { name: /^Клієнти \d+ Відкрити список$/ })).toBeVisible();
+    await expect(tiles.getByRole("link", { name: /^Активні об'єкти \d+ Відкрити список$/ })).toBeVisible();
+    // D93, Г1-Г3: a block of each program in place of the last records and changes
+    await expect(page.getByRole("region", { name: "Мої останні записи" })).toHaveCount(0);
+    const program = page.getByRole("region", { name: PROGRAM, exact: true });
+    for (const label of ["Клієнти", "Призупинені об'єкти", "Об'єкти на ремонті", "Відключені об'єкти"]) {
+      await expect(program.getByRole("link", { name: new RegExp(`^${label} \\d+$`) })).toBeVisible();
+    }
+    await program.getByRole("link", { name: /^Активні об'єкти [1-9]/ }).click();
+    await expect(page).toHaveURL(/\/objects\?.*status=active/);
+    await expect(page).toHaveURL(/programId=/);
+    await expect(page.getByRole("row", { name: new RegExp(OBJECT) })).toBeVisible();
 
+    await page.goto("/");
     await page.getByRole("main").getByLabel("Пошук по системі").fill(OBJECT_IMEI.slice(-6));
     await page.getByRole("option", { name: new RegExp(`^${OBJECT}`) }).click();
     await expect(page.getByRole("heading", { name: OBJECT, exact: true })).toBeVisible();
@@ -102,10 +110,90 @@ test.describe.serial("the search, the home page and the export", () => {
     await expect(page.getByRole("row", { name: /Скачування експорту/ })).toHaveCount(1);
   });
 
+  // D93, К4 і О1: the order and the hidden columns are the person's own, kept on the server, and Excel follows them
+  test("the columns of a list move and hide, stay after a reload, go to Excel, and come back", async ({ page }) => {
+    const query = OBJECT_IMEI.slice(-6);
+    const headers = page.getByRole("columnheader");
+    await page.goto(`/objects?q=${query}`);
+    await expect(page.getByRole("row", { name: new RegExp(OBJECT) })).toBeVisible();
+
+    await headers.filter({ hasText: "Статус" }).dragTo(headers.filter({ hasText: "Назва" }));
+    await expect(headers.nth(0)).toHaveText("Статус");
+    await expect(headers.nth(1)).toContainText("Назва");
+
+    // The menu from the keyboard: it takes the focus, and Escape gives it back to the button
+    const columnsButton = page.getByRole("button", { name: "Колонки" });
+    const menu = page.getByRole("group", { name: "Колонки списку" });
+    await columnsButton.focus();
+    await page.keyboard.press("Enter");
+    await expect(menu.getByRole("checkbox", { name: "Назва" })).toBeDisabled();
+    await menu.getByRole("checkbox", { name: "Трекер" }).focus();
+    await page.keyboard.press("Space");
+    await expect(menu.getByRole("checkbox", { name: "Трекер" })).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(columnsButton).toBeFocused();
+    await expect(headers.filter({ hasText: "Трекер" })).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByRole("row", { name: new RegExp(OBJECT) })).toBeVisible();
+    await expect(headers.nth(0)).toHaveText("Статус");
+    await expect(headers.filter({ hasText: "Трекер" })).toHaveCount(0);
+
+    const download = page.waitForEvent("download", { timeout: EXPORT_TIMEOUT_MS });
+    await page.getByRole("button", { name: "Excel" }).click();
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.readFile(await (await download).path());
+    expect(book.getWorksheet("Об'єкти")?.getRow(1).values).toEqual([
+      undefined,
+      "Статус",
+      "Статус з",
+      "Назва",
+      "ID клієнта",
+      "Клієнт",
+      "Програма",
+      "Тариф",
+      "Власний тариф",
+      "Послуги",
+      "Дата підключення",
+      "Створено",
+    ]);
+
+    // On a phone the headers stay in place under the finger, the name is pinned first, and the menu says where the
+    // order is set
+    await page.setViewportSize(PHONE);
+    await expect(headers.nth(0)).toContainText("Назва");
+    await expect(headers.nth(1)).toHaveText("Статус");
+    await expect(headers.nth(0)).not.toHaveAttribute("draggable", "true");
+    await columnsButton.click();
+    await expect(menu).toContainText("Порядок колонок змінюється на комп'ютері");
+    await expectNoSidewaysScroll(page);
+    await menu.getByRole("button", { name: "Стандартний вигляд" }).click();
+    await expect(menu.getByRole("button", { name: "Стандартний вигляд" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(headers.nth(1)).toContainText("Клієнт");
+    await expect(headers.filter({ hasText: "Трекер" })).toHaveCount(1);
+
+    // The list of clients keeps its own view
+    await page.setViewportSize({ width: 1440, height: 680 });
+    await page.goto("/subscribers");
+    await columnsButton.click();
+    await menu.getByRole("checkbox", { name: "Менеджер" }).click();
+    await expect(menu.getByRole("checkbox", { name: "Менеджер" })).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(headers.filter({ hasText: "Менеджер" })).toHaveCount(0);
+    await columnsButton.click();
+    await menu.getByRole("button", { name: "Стандартний вигляд" }).click();
+    await page.keyboard.press("Escape");
+    await expect(headers.filter({ hasText: "Менеджер" })).toHaveCount(1);
+  });
+
   test("the home page and the search fit a phone, and the header leads to the search", async ({ page }) => {
     await page.setViewportSize(PHONE);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Головна" })).toBeVisible();
+    // The heading comes before the numbers: the width is measured once the programs are on the page
+    await expect(page.getByRole("region", { name: PROGRAM, exact: true })).toBeVisible();
     await expectNoSidewaysScroll(page);
 
     await page.goto("/objects");

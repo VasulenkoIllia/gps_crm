@@ -1,5 +1,4 @@
 import {
-  detailsContactSchema,
   legalNameSchema,
   PAYMENT_METHODS,
   paymentProblems,
@@ -11,14 +10,17 @@ import { Form, Input, type FormInstance } from "antd";
 import { DictSelect, zodRule } from "../../ui";
 
 const METHOD_OPTIONS = Object.entries(PAYMENT_METHODS).map(([value, label]) => ({ value, label, isActive: true }));
+// К10 (D93): IBAN asks for nothing more, the details go to these contacts
+const IBAN_NOTE = "Реквізити отримають контакти з позначкою «Отримує повідомлення про оплату»";
 
 interface PayerFieldsProps {
   prefix?: string[];
+  // К9: the first payer of a new client takes the full legal name from the client and has no terms of its own yet
+  isFirst?: boolean;
   initial?: {
     paymentMethod?: PaymentMethod;
     legalName?: string | null;
     vchasnoEmail?: string | null;
-    detailsContact?: string | null;
     paymentTermsNote?: string | null;
   };
 }
@@ -33,17 +35,17 @@ export function usePaymentTaxId(name: string | string[], form?: FormInstance) {
 }
 
 // П8: only the fields of the chosen form of payment
-export function PayerMethodFields({ prefix = [], initial }: PayerFieldsProps) {
+export function PayerMethodFields({ prefix = [], isFirst = false, initial }: PayerFieldsProps) {
   const method = Form.useWatch([...prefix, "paymentMethod"]) as PaymentMethod | undefined;
-  const legalName = needs(method, "legalName");
+  const legalName = !isFirst && needs(method, "legalName");
   const vchasnoEmail = needs(method, "vchasnoEmail");
-  const detailsContact = needs(method, "detailsContact");
   return (
     <>
       <Form.Item
         label="Спосіб оплати"
         name={[...prefix, "paymentMethod"]}
         required
+        extra={method === "iban" ? IBAN_NOTE : undefined}
         initialValue={initial?.paymentMethod}
         rules={[{ required: true, message: "Оберіть спосіб оплати" }]}
       >
@@ -73,25 +75,15 @@ export function PayerMethodFields({ prefix = [], initial }: PayerFieldsProps) {
           <Input type="email" autoComplete="off" />
         </Form.Item>
       )}
-      {detailsContact && (
+      {!isFirst && (
         <Form.Item
-          label="Куди надсилати реквізити: телефон або пошта"
-          name={[...prefix, "detailsContact"]}
-          required
-          initialValue={initial?.detailsContact ?? undefined}
-          validateFirst
-          rules={[{ required: true, message: detailsContact.message }, zodRule(detailsContactSchema)]}
+          label="Умови оплати"
+          name={[...prefix, "paymentTermsNote"]}
+          initialValue={initial?.paymentTermsNote ?? undefined}
         >
-          <Input autoComplete="off" />
+          <Input autoComplete="off" placeholder="Наприклад, не пізніше 10-го числа" />
         </Form.Item>
       )}
-      <Form.Item
-        label="Умови оплати"
-        name={[...prefix, "paymentTermsNote"]}
-        initialValue={initial?.paymentTermsNote ?? undefined}
-      >
-        <Input autoComplete="off" placeholder="Наприклад, не пізніше 10-го числа" />
-      </Form.Item>
     </>
   );
 }

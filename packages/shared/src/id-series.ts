@@ -4,12 +4,59 @@ import { versionField } from "./references.ts";
 const NAME_MAX_LENGTH = 100;
 const LONG_VALUE = "Занадто довге значення";
 const NAME_REQUIRED = "Вкажіть назву серії";
-const NUMBER_TEXT = "Вкажіть номер від 10000";
+const NUMBER_TEXT = "Вкажіть номер від 1000";
 const RANGE_TEXT = "Кінець діапазону раніше за початок";
-// The smallest ID there can be: five digits (subscribers.md П23)
-export const ID_SERIES_MIN = 10_000;
-// A number goes through the API as a number
+const PROGRAM_TEXT = "Оберіть програму";
+const PREFIX_TEXT = "До 3 латинських літер, наприклад U, або нічого";
+const CODE_TEXT = "ID: до 3 латинських літер і число від 4 цифр без нуля на початку, наприклад U10001";
+// The smallest number of an ID: four digits, as the old IDs of the client have (К1 of D93, subscribers.md П23)
+export const ID_SERIES_MIN = 1_000;
+// A number of a series goes through the API as a number
 export const ID_SERIES_MAX = 999_999_999_999_999;
+const CODE_DIGITS_MAX = 15;
+const PREFIX_FORMAT = /^[A-Z]{0,3}$/;
+// К1, К2 of D93: the letters of a program, then the number. The same rule as the checks of the base.
+const CODE_FORMAT = /^[A-Z]{0,3}[1-9]\d{3,14}$/;
+export const CODE_SORT_FORMAT = /^[A-Z]{0,3}\d{15}$/;
+
+// As a person types it: a space or small letters are no other ID. Only the Latin ones go up: toUpperCase turns «ß» into
+// «SS», and an ID has no letters but A-Z
+export function normalizeSubscriberCode(text: string): string {
+  return text.replace(/\s+/g, "").replace(/[a-z]/g, (letter) => letter.toUpperCase());
+}
+
+// The ID a query is, or null: the query then looks for something else
+export function subscriberCodeOf(text: string): string | null {
+  const code = normalizeSubscriberCode(text);
+  return CODE_FORMAT.test(code) ? code : null;
+}
+
+// D93, К1 (owner, 26.11.2026): a search finds a client by any part of its ID, as a name by any part of it. From 3 characters
+// and with a digit, so a short word of a name does not read every ID: the end of the letters and the start of the number
+// at most, «F70», «0001», as any piece of an ID is
+export const CODE_SEARCH_MIN = 3;
+const CODE_PART_FORMAT = /^[A-Z]{0,3}\d{1,15}$/;
+
+// The part of an ID a search query is, or null
+export function subscriberCodePartOf(text: string): string | null {
+  const part = normalizeSubscriberCode(text);
+  return part.length >= CODE_SEARCH_MIN && CODE_PART_FORMAT.test(part) ? part : null;
+}
+
+export const subscriberCodeSchema = z
+  .string({ error: CODE_TEXT })
+  .transform(normalizeSubscriberCode)
+  .refine((code) => CODE_FORMAT.test(code), CODE_TEXT);
+
+// The order of the list by ID: the letters, then the number by its value, so F7001 goes before F70001
+export function subscriberCodeSortKey(code: string): string {
+  const digits = /\d+$/.exec(code)?.[0] ?? "";
+  return code.slice(0, code.length - digits.length) + digits.padStart(CODE_DIGITS_MAX, "0");
+}
+
+export function seriesCode(prefix: string, number: number): string {
+  return `${prefix}${number}`;
+}
 
 export const SUBSCRIBER_TYPE_KEYS = ["B2C", "B2B", "B2G"] as const;
 export type SubscriberType = (typeof SUBSCRIBER_TYPE_KEYS)[number];
@@ -32,6 +79,11 @@ export const seriesNumberSchema = z
   .int(NUMBER_TEXT)
   .min(ID_SERIES_MIN, NUMBER_TEXT)
   .max(ID_SERIES_MAX, NUMBER_TEXT);
+
+export const seriesPrefixSchema = z
+  .string({ error: PREFIX_TEXT })
+  .transform(normalizeSubscriberCode)
+  .refine((prefix) => PREFIX_FORMAT.test(prefix), PREFIX_TEXT);
 
 export const seriesNameSchema = z
   .string({ error: NAME_REQUIRED })
@@ -62,14 +114,19 @@ const refineRange = (series: SeriesRange, context: z.RefinementCtx) => {
 
 const seriesFields = {
   name: seriesNameSchema,
+  programId: z.uuid(PROGRAM_TEXT),
+  prefix: seriesPrefixSchema,
   rangeFrom: seriesNumberSchema,
   rangeTo: seriesNumberSchema,
   nextNumber: seriesNumberSchema,
-  // A set in the end. A type named here that sits in another series moves over (D62).
+  // A set in the end. A type named here that sits in another series of the program moves over (D62).
   types: z.array(z.enum(SUBSCRIBER_TYPE_KEYS)).transform((types) => [...new Set(types)]),
 };
 
-export const idSeriesCreateSchema = z.strictObject(seriesFields).superRefine(refineRange);
+// No letters unless asked for on a new series; a change names them every time, so a request without them is no reset
+export const idSeriesCreateSchema = z
+  .strictObject({ ...seriesFields, prefix: seriesPrefixSchema.default("") })
+  .superRefine(refineRange);
 export type IdSeriesCreate = z.infer<typeof idSeriesCreateSchema>;
 
 export const idSeriesUpdateSchema = z.strictObject({ ...seriesFields, ...versionField }).superRefine(refineRange);
@@ -79,6 +136,9 @@ const idSeriesSchema = z.strictObject({
   id: z.string(),
   version: z.number(),
   name: z.string(),
+  programId: z.string(),
+  programName: z.string(),
+  prefix: z.string(),
   rangeFrom: z.number(),
   rangeTo: z.number(),
   nextNumber: z.number(),

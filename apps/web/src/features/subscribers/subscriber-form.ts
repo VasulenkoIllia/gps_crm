@@ -1,22 +1,38 @@
 import {
   BILLING_MODELS,
   formatMoney,
-  isTariffDateAllowed,
   periodAfter,
   periodOn,
-  todayKyiv,
+  seriesCode,
+  type IdSeries,
+  type SubscriberType,
   type Tariff,
   type TariffVersion,
 } from "@gps_crm/shared";
 import { useQuery } from "@tanstack/react-query";
-import dayjs, { type Dayjs } from "dayjs";
 import { useMemo } from "react";
-import { DATE_VALUE_FORMAT } from "../../lib/dayjs";
 import { fetchManagers, MANAGERS_KEY } from "./subscribers.api";
 
 // П25: the name of a tariff repeats, so what tells two apart has to be in the list itself (D54)
 export function tariffLabel({ name, serverName, billingModel, priceKop }: Tariff): string {
   return `${name}, ${serverName}, ${BILLING_MODELS[billingModel].toLowerCase()}, ${formatMoney(priceKop)}`;
+}
+
+export interface CodeOffer {
+  code: string;
+  seriesName: string;
+}
+
+// К2, К10 of D93: the ID the series of the program and the type gives next; none without a series or with one used up
+export function offeredCode(
+  series: IdSeries[],
+  programId: string | undefined,
+  type: SubscriberType | undefined,
+): CodeOffer | null {
+  if (!programId || !type) return null;
+  const held = series.find((one) => one.programId === programId && one.types.includes(type));
+  if (!held || held.numbersLeft <= 0) return null;
+  return { code: seriesCode(held.prefix, held.nextNumber), seriesName: held.name };
 }
 
 // П25: the newest version may not have begun yet, so a card shows the one in force and the planned one apart
@@ -34,10 +50,6 @@ export function tariffOptionsOf(tariffs: Tariff[] | undefined, programId: string
   return (tariffs ?? [])
     .filter((tariff) => tariff.programId === programId)
     .map((tariff) => ({ value: tariff.id, label: tariffLabel(tariff), isActive: tariff.isActive }));
-}
-
-export function isTariffDateRefused(date: Dayjs): boolean {
-  return !isTariffDateAllowed(dayjs(date).format(DATE_VALUE_FORMAT), todayKyiv());
 }
 
 // `chosen`: the manager of a card, who may be blocked by now and still has to read as a name

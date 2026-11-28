@@ -6,7 +6,7 @@ const NOTHING = { items: [], hasMore: false };
 
 const result: SearchResult = {
   clients: {
-    items: [{ id: "c1", code: 10001, legacyCode: "А-1", name: "Ромашка", taxId: null, isArchived: false }],
+    items: [{ id: "c1", code: "U10001", name: "Ромашка", taxId: "12345678", isArchived: false }],
     hasMore: true,
   },
   contacts: {
@@ -16,7 +16,7 @@ const result: SearchResult = {
         fullName: "Петро",
         phone: "+380501112233",
         subscriberId: "c1",
-        subscriberCode: 10001,
+        subscriberCode: "U10001",
         subscriberName: "Ромашка",
         isArchived: false,
       },
@@ -44,12 +44,12 @@ describe("the sections of the search", () => {
   it("leads each line to its card, and a tracker to its object or to the stock found by its number", () => {
     expect(sections[0]?.lines[0]).toMatchObject({
       to: "/subscribers/c1",
-      title: "Ромашка, ID 10001",
-      meta: "старий номер А-1",
+      title: "Ромашка, ID U10001",
+      meta: "12345678",
     });
     expect(sections[1]?.lines[0]).toMatchObject({
       to: "/subscribers/c1?tab=contacts",
-      meta: "+380 50 111 22 33 · Ромашка, ID 10001",
+      meta: "+380 50 111 22 33 · Ромашка, ID U10001",
     });
     expect(sections[3]?.lines.map((line) => line.to)).toEqual([
       "/objects/o1",
@@ -64,5 +64,10 @@ describe("the sections of the search", () => {
       null,
       null,
     ]);
+  });
+
+  // D93, К1: a part of an ID orders the group by ID, and the whole list the same way
+  it("opens the whole list by ID for a part of one", () => {
+    expect(sectionsOf(result, "f70")[0]?.moreTo).toBe("/subscribers?q=f70&sort=code&order=asc");
   });
 });
