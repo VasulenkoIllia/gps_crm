@@ -193,7 +193,14 @@ describe("objects", () => {
 
       expect(await client.objectCard(id)).toMatchObject({
         tariff: { tariffId: client.tariffId, isOwn: false },
-        nextTariff: { tariffId, isOwn: true, validFrom: NEXT_MONTH, programId: place.programId },
+        nextTariff: {
+          tariffId,
+          isOwn: true,
+          validFrom: NEXT_MONTH,
+          programId: place.programId,
+          billingModel: "month",
+          priceKop: 10_000,
+        },
       });
       expect((await list())[0]).toMatchObject({ tariffName: "Тариф 2", hasOwnTariff: true, programName: "Програма 2" });
       expect((await client.history(id)).terms).toMatchObject([

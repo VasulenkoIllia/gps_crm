@@ -160,8 +160,18 @@ function payerFrom(terms: DatedTerm[], current: DatedTerm): string {
   return from;
 }
 
-function publicFact({ tariffId, tariffName, programId, programName, serverName }: TariffFact, isOwn: boolean) {
-  return { tariffId, tariffName, programId, programName, serverName, isOwn } satisfies ObjectTariffFact;
+function publicFact(fact: TariffFact, isOwn: boolean) {
+  const { tariffId, tariffName, programId, programName, serverName, billingModel, priceKop } = fact;
+  return {
+    tariffId,
+    tariffName,
+    programId,
+    programName,
+    serverName,
+    billingModel,
+    priceKop,
+    isOwn,
+  } satisfies ObjectTariffFact;
 }
 
 // D70: the row mirrors the newest version, the card shows what holds today and what comes after it

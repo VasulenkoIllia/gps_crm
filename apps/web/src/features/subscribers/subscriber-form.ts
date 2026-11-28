@@ -42,7 +42,11 @@ export function tariffVersionsOf(history: TariffVersion[], today: string) {
   return { current, next, earlier: history.filter((version) => version !== current && version !== next) };
 }
 
-export function tariffVersionText({ tariffName, serverName, billingModel }: TariffVersion): string {
+export function tariffVersionText({
+  tariffName,
+  serverName,
+  billingModel,
+}: Pick<TariffVersion, "tariffName" | "serverName" | "billingModel">): string {
   return `${tariffName}, ${serverName}, ${BILLING_MODELS[billingModel].toLowerCase()}`;
 }
 

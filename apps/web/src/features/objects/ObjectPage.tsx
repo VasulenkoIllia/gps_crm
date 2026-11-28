@@ -13,6 +13,7 @@ import {
   EntityLink,
   FactList,
   LoadError,
+  Money,
   NoAccess,
   type DetailTab,
   type RowAction,
@@ -20,6 +21,7 @@ import {
 } from "../../ui";
 import { ACTIVITY_KEY } from "../activity/activity.api";
 import { RecordActivityTab } from "../activity/RecordActivityTab";
+import { tariffVersionText } from "../subscribers/subscriber-form";
 import { useConfirmedAction, type PlannedAction } from "../subscribers/useConfirmedAction";
 import { ObjectStatusTag, tariffText } from "./object-columns";
 import { ObjectAddonsTab } from "./ObjectAddonsTab";
@@ -88,7 +90,8 @@ function factsOf(card: ObjectCard): Fact[] {
             label: "Наступний тариф",
             value: (
               <>
-                {tariffText(nextTariff)} з <DateText value={nextTariff.validFrom} />
+                {tariffVersionText({ ...nextTariff, tariffName: tariffText(nextTariff) })},{" "}
+                <Money kop={nextTariff.priceKop} /> з <DateText value={nextTariff.validFrom} />
               </>
             ),
           },

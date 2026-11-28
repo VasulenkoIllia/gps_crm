@@ -4,6 +4,7 @@ import {
   normalizeName,
   reverseDigits,
   subscriberCodePartOf,
+  type BillingModel,
   type ObjectCount,
   type ObjectCountQuery,
   type ObjectList,
@@ -34,6 +35,8 @@ export interface TariffFact {
   programName: string;
   serverId: string;
   serverName: string;
+  billingModel: BillingModel;
+  priceKop: number;
 }
 
 const TARIFF_FACT = {
@@ -41,13 +44,24 @@ const TARIFF_FACT = {
   name: true,
   programId: true,
   serverId: true,
+  billingModel: true,
+  priceKop: true,
   program: { select: { name: true } },
   server: { select: { name: true } },
 } satisfies Prisma.TariffSelect;
 
 type TariffRow = Prisma.TariffGetPayload<{ select: typeof TARIFF_FACT }>;
 
-function toTariffFact({ id, name, programId, serverId, program, server }: TariffRow): TariffFact {
+function toTariffFact({
+  id,
+  name,
+  programId,
+  serverId,
+  billingModel,
+  priceKop,
+  program,
+  server,
+}: TariffRow): TariffFact {
   return {
     tariffId: id,
     tariffName: name,
@@ -55,6 +69,8 @@ function toTariffFact({ id, name, programId, serverId, program, server }: Tariff
     programName: program.name,
     serverId,
     serverName: server.name,
+    billingModel,
+    priceKop: Number(priceKop),
   };
 }
 
