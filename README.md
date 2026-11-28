@@ -71,6 +71,8 @@ Git-хуків немає: `.npmrc` вимикає install-скрипти (`igno
 1. `verify`: `npm run verify`.
 2. `integration`: PostgreSQL 18, міграції з нуля, тест інваріантів схеми, інтеграційні тести, збіг міграцій зі схемою.
 3. `security`: gitleaks, `npm audit --omit=dev` (high блокує), перевірка авторів комітів.
+   `overrides` у `package.json` ставить `effect` 3.22.4 для `@prisma/config`: Prisma 7.10.1 тягне 3.20.0 з
+   вразливістю high (GHSA-7589-6fvf-x4pw). Прибрати, коли Prisma підніме свою версію.
 4. `e2e`: зібраний застосунок з PostgreSQL 18 і Mailpit, Playwright у Chromium.
 5. `image`, лише push у `main`, після чотирьох попередніх: збірка, Trivy (critical блокує), запуск образу з перевіркою
    `/health`, публікація в GHCR з тегом `sha-<коміт>`.
