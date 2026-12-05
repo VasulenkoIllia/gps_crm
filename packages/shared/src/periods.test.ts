@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { isLivePeriod, periodAfter, periodOn, planVersion, valueSince } from "./periods.ts";
+import {
+  correctableVersion,
+  isLivePeriod,
+  periodAfter,
+  periodOn,
+  planStart,
+  planVersion,
+  valueSince,
+} from "./periods.ts";
 
 const TODAY = "2026-11-15";
 const version = (id: string, validFrom: string, validTo: string | null = null) => ({ id, validFrom, validTo });
@@ -124,6 +132,69 @@ describe("planVersion", () => {
     expect(planVersion(history, "2026-12-10", TODAY).closings).toEqual([
       { id: "next", validTo: "2027-01-01" },
       { id: "a", validTo: "2026-12-10" },
+    ]);
+  });
+});
+
+// К12 of D94: the start of a version corrected in place
+describe("planStart", () => {
+  const first = version("a", "2026-01-01", "2026-10-01");
+  const current = version("b", "2026-10-01", "2027-01-01");
+  const planned = version("c", "2027-01-01");
+  const history = [planned, current, first];
+
+  it("moves the only version anywhere, back or ahead", () => {
+    const only = version("a", "2026-12-05");
+    expect(planStart([only], only, "2025-01-01")).toEqual({
+      limit: null,
+      writes: [{ id: "a", validFrom: "2025-01-01" }],
+    });
+    expect(planStart([only], only, "2027-03-01").writes).toEqual([{ id: "a", validFrom: "2027-03-01" }]);
+  });
+
+  it("moves the end of the version before with it, shrinking first", () => {
+    expect(planStart(history, current, "2026-09-01").writes).toEqual([
+      { id: "a", validTo: "2026-09-01" },
+      { id: "b", validFrom: "2026-09-01" },
+    ]);
+    expect(planStart(history, current, "2026-11-01").writes).toEqual([
+      { id: "b", validFrom: "2026-11-01" },
+      { id: "a", validTo: "2026-11-01" },
+    ]);
+  });
+
+  it("stays after the start of the version before and before the next one", () => {
+    expect(planStart(history, current, "2026-01-01").limit).toEqual({ side: "after", date: "2026-01-01" });
+    expect(planStart(history, current, "2027-01-01").limit).toEqual({ side: "before", date: "2027-01-01" });
+    expect(planStart(history, current, "2027-01-01").writes).toEqual([]);
+    expect(planStart(history, planned, "2026-10-02").writes).toEqual([
+      { id: "b", validTo: "2026-10-02" },
+      { id: "c", validFrom: "2026-10-02" },
+    ]);
+  });
+
+  it("ends at its own end when a gap follows it, never running past it", () => {
+    const early = version("a", "2026-01-01", "2026-03-01");
+    const late = version("b", "2026-06-01");
+    expect(planStart([late, early], early, "2026-04-01").limit).toEqual({ side: "before", date: "2026-03-01" });
+    expect(planStart([late, early], early, "2026-03-01").limit).toEqual({ side: "before", date: "2026-03-01" });
+    expect(planStart([late, early], early, "2026-02-01").writes).toEqual([{ id: "a", validFrom: "2026-02-01" }]);
+  });
+
+  it("is for the version in force, or the planned one when none is, never one that has ended", () => {
+    expect(correctableVersion(history, "2026-11-15")?.id).toBe("b");
+    expect(correctableVersion([planned, version("x", "2026-08-01", "2026-08-01")], "2026-11-15")?.id).toBe("c");
+    expect(correctableVersion([version("x", "2026-12-01", "2026-12-01")], "2026-11-15")).toBeNull();
+  });
+
+  it("leaves a gap a gap and skips a version that never was", () => {
+    const early = version("a", "2026-01-01", "2026-05-01");
+    const late = version("b", "2026-10-01");
+    const empty = version("x", "2026-08-01", "2026-08-01");
+    expect(planStart([late, empty, early], late, "2026-07-01").writes).toEqual([{ id: "b", validFrom: "2026-07-01" }]);
+    expect(planStart([late, empty, early], late, "2026-03-01").writes).toEqual([
+      { id: "a", validTo: "2026-03-01" },
+      { id: "b", validFrom: "2026-03-01" },
     ]);
   });
 });

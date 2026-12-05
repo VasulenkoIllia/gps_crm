@@ -107,6 +107,11 @@ export function changeTariff(id: string, input: object): Promise<void> {
   return apiSend("POST", `/subscribers/${id}/tariff`, input);
 }
 
+// К12 of D94: the date of a version of the tariff, corrected in place
+export function changeTariffDate(id: string, input: object): Promise<void> {
+  return apiSend("PATCH", `/subscribers/${id}/tariff-date`, input);
+}
+
 export function changeCode(id: string, input: object): Promise<void> {
   return apiSend("PATCH", `/subscribers/${id}/code`, input);
 }

@@ -30,6 +30,8 @@ const OLD_CODE = "5077";
 const PERSON_CODE = /^U1\d{4}$/;
 const EDRPOU = "12345678";
 const FREE_CODE = "60000";
+// К13 of D94: an old client whose ID is the name of its company
+const LETTERS_CODE = "TERRAGROUP";
 const CONTRACT = "Д-1/2026";
 const CONTRACT_FILE = "contract.pdf";
 
@@ -187,6 +189,29 @@ test.describe.serial("the clients", () => {
     await expect(page.getByRole("row", { name: new RegExp(PERSON) })).toContainText(
       `з ${shownDate(firstOfNextMonth(todayKyiv()))}`,
     );
+  });
+
+  // К12, К13 of D94: an ID of Latin letters alone, and the day a tariff began corrected after saving
+  test("an ID may be letters alone, and the date of a tariff is corrected in place", async ({ page }) => {
+    await openCard(page, STATE_CLIENT);
+    await cardAction(page, STATE_CLIENT, "Змінити ID");
+    await page.getByRole("dialog").getByLabel("Новий ID").fill("terra group");
+    await save(page);
+    await expect(page.getByText(LETTERS_CODE, { exact: true })).toBeVisible();
+
+    // Its first tariff was ahead: corrected into the past, it is in force and stands under «Діє з»
+    const corrected = shownDate(addDays(todayKyiv(), -10));
+    await cardAction(page, STATE_CLIENT, "Змінити дату тарифу");
+    await expect(page.getByRole("dialog").getByText("Тариф лишається той самий", { exact: false })).toBeVisible();
+    await typeDate(page, "Нова дата", corrected);
+    await save(page);
+    const startedOn = page.locator(".fact-row").filter({ has: page.getByText("Діє з", { exact: true }) });
+    await expect(startedOn).toContainText(corrected);
+
+    await openTab(page, "Журнал дій");
+    await expect(page.getByRole("row", { name: /Зміна дати тарифу клієнта/ })).toBeVisible();
+    await searchList(page, "erragr");
+    await expect(page.getByRole("row", { name: new RegExp(STATE_CLIENT) })).toContainText(LETTERS_CODE);
   });
 
   test("a second contact takes over as the primary one", async ({ page }) => {

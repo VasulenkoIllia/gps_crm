@@ -1,7 +1,7 @@
 import {
   isNumberQuery,
   SEARCH_GROUP_SIZE,
-  subscriberCodePartOf,
+  isCodeOrderQuery,
   type ClientHit,
   type DeviceHit,
   type DeviceRow,
@@ -98,7 +98,7 @@ async function readGroups(db: DbOrTx, query: SearchQuery, scopes: SearchScopes):
   const isNumber = isNumberQuery(q);
   const { clients, objects, hasEquipment } = scopes;
   const canSeeEquipment = hasEquipment && isNumber;
-  const clientOrder = subscriberCodePartOf(q) ? byCode : byName;
+  const clientOrder = isCodeOrderQuery(q) ? byCode : byName;
   return {
     clients: await groupOf(
       (archived) => listSubscribers(db, { q, archived, ...clientOrder }, clients),

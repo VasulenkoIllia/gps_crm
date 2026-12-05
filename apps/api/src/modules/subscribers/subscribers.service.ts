@@ -1,6 +1,8 @@
 import {
   dateText,
+  correctableVersion,
   firstPayerOf,
+  planStart,
   planVersion,
   seriesCode,
   todayKyiv,
@@ -8,7 +10,9 @@ import {
   type CreatedSubscriber,
   type IdSeries,
   type SubscriberCodeInput,
+  type StartPlan,
   type SubscriberCreate,
+  type SubscriberTariffDateInput,
   type SubscriberTariffInput,
   type SubscriberUpdate,
 } from "@gps_crm/shared";
@@ -337,6 +341,48 @@ export async function changeSubscriberTariff(
       subscriberId: id,
       details: { label: before.name, validFrom: input.validFrom },
       changes: { tariff: [before.tariffName, tariffLabel(tariff)] },
+    });
+  });
+}
+
+function dateOutside({ side, date }: NonNullable<StartPlan["limit"]>): AppError {
+  const message =
+    side === "after"
+      ? `Вкажіть дату пізніше за ${dateText(date)}: з цього дня діє попередня версія тарифу`
+      : `Вкажіть дату раніше за ${dateText(date)}: з цього дня ця версія тарифу вже не діє`;
+  return new AppError(409, "tariff_date_outside", message, { validFrom: message });
+}
+
+// К12 of D94 (П34): the start of the version under «Діє з» of the card, corrected in place, and the version before it
+// follows. One that has ended, or a tab left open past the day the planned one began, is refused as changed. The newest
+// version stays the newest, so the mirrors keep their tariff and only the day it took over may move (D91).
+export async function changeSubscriberTariffDate(
+  deps: SubscriberDeps,
+  context: ActivityContext,
+  scope: RecordScope,
+  id: string,
+  input: SubscriberTariffDateInput,
+): Promise<void> {
+  await deps.db.$transaction(async (tx) => {
+    const before = await requireLiveSubscriber(tx, id, scope);
+    const periods = await repo.findTariffPeriods(tx, id);
+    const target = correctableVersion(periods, todayKyiv());
+    if (target?.id !== input.periodId)
+      throw new AppError(409, "tariff_version_changed", "Тариф клієнта вже змінили. Закрийте вікно й відкрийте знову");
+    if (target.validFrom === input.validFrom) return;
+    const { limit, writes } = planStart(periods, target, input.validFrom);
+    if (limit) throw dateOutside(limit);
+    const actorId = actorIdOf(context);
+    await repo.moveTariffPeriods(tx, writes);
+    const tariffFrom = await tariffSince(tx, id, input.validFrom);
+    await repo.mirrorTariff(tx, id, { programId: before.programId, tariffId: before.tariffId, tariffFrom }, actorId);
+    await recordActivity(tx, context, {
+      action: "subscriber.tariff_date_changed",
+      entityType: "subscriber",
+      entityId: id,
+      subscriberId: id,
+      details: { label: before.name },
+      changes: { validFrom: [target.validFrom, input.validFrom] },
     });
   });
 }

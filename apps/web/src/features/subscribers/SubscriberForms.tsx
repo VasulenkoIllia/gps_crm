@@ -8,7 +8,9 @@ import {
 } from "@gps_crm/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Form, Input } from "antd";
+import { useMemo } from "react";
 import {
+  DateInput,
   DateText,
   EmptyValue,
   EntityLink,
@@ -20,11 +22,12 @@ import {
 } from "../../ui";
 import { useRecordSave } from "../references/reference-form";
 import { DuplicatesNotice } from "./DuplicatesNotice";
-import { tariffVersionsOf, useManagerOptions } from "./subscriber-form";
+import { datedTariffVersion, tariffVersionsOf, tariffVersionText, useManagerOptions } from "./subscriber-form";
 import { SubscriberFields, type SubscriberValues } from "./SubscriberFields";
 import {
   changeCode,
   changeTariff,
+  changeTariffDate,
   checkCode,
   refreshClients,
   SUBSCRIBERS_KEY,
@@ -123,6 +126,45 @@ export function TariffChangeModal({ card, open, onClose }: CardFormProps) {
           </ul>
         </>
       )}
+    </FormModal>
+  );
+}
+
+interface TariffDateValues {
+  validFrom: string;
+}
+
+export function TariffDateModal({ card, open, onClose }: CardFormProps) {
+  const [form] = Form.useForm<TariffDateValues>();
+  // Once for the card as the form was opened on it: a render past midnight must not swap the version under the field
+  const { version, hasPlanned } = useMemo(() => datedTariffVersion(card.tariffHistory, todayKyiv()), [card]);
+  const save = useRecordSave(
+    (input: TariffDateValues) => changeTariffDate(card.id, { periodId: version?.id, ...input }),
+    { form, refresh: refreshClients, onDone: onClose },
+  );
+  if (!version) return null;
+
+  return (
+    <FormModal {...save.modal} title="Змінити дату тарифу" open={open} onSubmit={(values) => save.submit(values)}>
+      <FactList
+        items={[
+          { label: "Тариф", value: tariffVersionText(version) },
+          { label: "Діє з", value: <DateText value={version.validFrom} /> },
+        ]}
+      />
+      <p className="form-note">
+        Тариф лишається той самий, змінюється лише день, з якого він діє.
+        {hasPlanned && " Дату запланованої зміни змінює «Змінити тариф»."}
+      </p>
+      <Form.Item
+        label="Нова дата"
+        name="validFrom"
+        required
+        initialValue={version.validFrom}
+        rules={[{ required: true, message: "Оберіть дату" }]}
+      >
+        <DateInput className="form-control-wide" />
+      </Form.Item>
     </FormModal>
   );
 }

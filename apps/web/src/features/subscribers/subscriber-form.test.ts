@@ -1,6 +1,6 @@
 import { type IdSeries, type Tariff } from "@gps_crm/shared";
 import { describe, expect, it } from "vitest";
-import { offeredCode, tariffLabel, tariffOptionsOf, tariffVersionsOf } from "./subscriber-form";
+import { datedTariffVersion, offeredCode, tariffLabel, tariffOptionsOf, tariffVersionsOf } from "./subscriber-form";
 
 const tariff = (id: string, programId: string): Tariff => ({
   id,
@@ -71,6 +71,17 @@ describe("tariffVersionsOf", () => {
     const { current, next } = tariffVersionsOf([version("first", "2026-12-01")], "2026-11-05");
     expect(current).toBeNull();
     expect(next?.id).toBe("first");
+  });
+
+  // К12 of D94
+  it("gives «Змінити дату тарифу» the version in force, else the planned first one, never an empty one", () => {
+    expect(datedTariffVersion(history, "2026-11-05")).toMatchObject({ version: { id: "now" }, hasPlanned: true });
+    expect(datedTariffVersion(history, "2026-12-05")).toMatchObject({ version: { id: "planned" }, hasPlanned: false });
+    expect(datedTariffVersion([version("first", "2026-12-01")], "2026-11-05")).toMatchObject({
+      version: { id: "first" },
+      hasPlanned: false,
+    });
+    expect(datedTariffVersion([version("gone", "2026-11-20", "2026-11-20")], "2026-11-05").version).toBeNull();
   });
 });
 

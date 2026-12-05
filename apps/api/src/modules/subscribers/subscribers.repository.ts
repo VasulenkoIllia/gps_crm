@@ -2,6 +2,7 @@ import {
   deriveSubscriberStatus,
   normalizeName,
   subscriberCodeSortKey,
+  type StartWrite,
   type ObjectCounts,
   type SubscriberUpdate,
 } from "@gps_crm/shared";
@@ -162,6 +163,14 @@ export async function findTariffPeriods(tx: DbOrTx, subscriberId: string): Promi
 
 export async function closeTariffPeriod(tx: DbOrTx, id: string, validTo: string): Promise<void> {
   await tx.subscriberTariffPeriod.update({ where: { id }, data: { validTo: toDbDate(validTo) } });
+}
+
+// К12 of D94: in the order given, which never lays two versions over each other on the way (planStart)
+export async function moveTariffPeriods(tx: DbOrTx, writes: StartWrite[]): Promise<void> {
+  for (const write of writes) {
+    const data = "validFrom" in write ? { validFrom: toDbDate(write.validFrom) } : { validTo: toDbDate(write.validTo) };
+    await tx.subscriberTariffPeriod.update({ where: { id: write.id }, data });
+  }
 }
 
 export async function openTariffPeriod(

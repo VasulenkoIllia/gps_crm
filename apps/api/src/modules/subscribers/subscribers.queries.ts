@@ -88,7 +88,10 @@ async function matchingEquipment(db: DbOrTx, digits: string): Promise<string[]> 
 // D93, К1: any part of the ID, by the trigram index of `code` (an ID has only Latin letters and digits, nothing to escape)
 function codeWhere(text: string): Where[] {
   const part = subscriberCodePartOf(text);
-  return part ? [{ code: { contains: part } }] : [];
+  if (part) return [{ code: { contains: part } }];
+  // К13 of D94: an ID of two letters is shorter than any part a search takes, so it is found whole
+  const code = subscriberCodeOf(text);
+  return code ? [{ code }] : [];
 }
 
 async function digitSearch(db: DbOrTx, text: string): Promise<Where> {

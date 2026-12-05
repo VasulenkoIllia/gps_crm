@@ -42,6 +42,7 @@ export const ACTIVITY_ACTIONS = {
   "subscriber.updated": "Зміна клієнта",
   "subscriber.code_changed": "Зміна ID клієнта",
   "subscriber.tariff_changed": "Зміна тарифу клієнта",
+  "subscriber.tariff_date_changed": "Зміна дати тарифу клієнта",
   "subscriber.archived": "Архівування клієнта",
   "subscriber.restored": "Відновлення клієнта",
   "subscriber.deleted": "Видалення клієнта",

@@ -108,6 +108,18 @@ describe("clients", () => {
       expect(line?.details).not.toEqual(expect.arrayContaining([expect.objectContaining({ field: "series" })]));
     });
 
+    // К13 of D94: an old client of the client's table has the name of its company for an ID
+    it("takes an ID of Latin letters alone, typed in the form and changed by hand", async () => {
+      const company = await client.createClient({ code: "terra group" });
+      const other = await client.createClient();
+
+      const changed = await client.call("PATCH", `/subscribers/${other.id}/code`, { code: "ok", version: 1 });
+
+      expect(company.code).toBe("TERRAGROUP");
+      expect(changed.statusCode).toBe(204);
+      expect((await client.call("GET", `/subscribers/${other.id}`)).json()).toMatchObject({ code: "OK" });
+    });
+
     it("refuses a typed ID another client has, naming that client", async () => {
       await client.createClient({ name: "Перший", code: "1001" });
 
@@ -373,6 +385,11 @@ describe("clients", () => {
       await expect(write({ code: "u10001", codeSort: "u000000000010001" })).rejects.toThrow();
       await expect(write({ code: "U10001", codeSort: "U10001" })).rejects.toThrow();
       await expect(write({ code: "U10001", codeSort: subscriberCodeSortKey("U10001") })).resolves.toBeTruthy();
+      // К13 of D94: letters alone, from 2 to 20, sorted as the number 0
+      await expect(write({ code: "TERRA", codeSort: "TERRA" })).rejects.toThrow();
+      await expect(write({ code: "A", codeSort: subscriberCodeSortKey("A") })).rejects.toThrow();
+      await expect(write({ code: "A".repeat(21), codeSort: subscriberCodeSortKey("A".repeat(21)) })).rejects.toThrow();
+      await expect(write({ code: "TERRA", codeSort: subscriberCodeSortKey("TERRA") })).resolves.toBeTruthy();
     });
 
     it("says when a series has run out", async () => {
@@ -422,6 +439,20 @@ describe("clients", () => {
       expect(await names("q=1000")).toEqual(["Юнітрек"]);
       expect(await names(`q=${encodeURIComponent("F 700")}`)).toEqual(["Новий", "Старий"]);
       expect(await names("q=70")).toEqual([]);
+    });
+
+    // К13 of D94: an ID of letters alone by any part of it from 3 letters
+    it("finds a client by any part of an ID of letters alone", async () => {
+      await client.createClient({ name: "Терра", code: "TERRAGROUP" });
+      await client.createClient({ name: "Юнітрек", code: "U10001" });
+
+      await client.createClient({ name: "Окей", code: "OK" });
+
+      expect(await names("q=errag")).toEqual(["Терра"]);
+      expect(await names(`q=${encodeURIComponent("Terra Group")}`)).toEqual(["Терра"]);
+      expect(await names("q=te")).toEqual([]);
+      // Two letters, shorter than a part: found whole
+      expect(await names("q=ok")).toEqual(["Окей"]);
     });
 
     it("does not search a name by fewer than 3 letters", async () => {
@@ -489,7 +520,7 @@ describe("clients", () => {
     });
 
     it("sorts by ID by the letters, then by the value of the number, page after page", async () => {
-      for (const code of ["U10001", "F70001", "F7001", "1001", "F9001"])
+      for (const code of ["U10001", "F70001", "TERRA", "F7001", "1001", "F9001", "FA"])
         await client.createClient({ name: code, code });
 
       const seen: string[] = [];
@@ -501,7 +532,7 @@ describe("clients", () => {
         cursor = page.nextCursor;
       } while (cursor);
 
-      expect(seen).toEqual(["1001", "F7001", "F9001", "F70001", "U10001"]);
+      expect(seen).toEqual(["1001", "F7001", "F9001", "F70001", "FA", "TERRA", "U10001"]);
     });
 
     it("counts with the same filters", async () => {

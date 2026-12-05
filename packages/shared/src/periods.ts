@@ -74,3 +74,42 @@ export function planVersion<T extends DatedPeriod>(periods: T[], validFrom: stri
   }
   return { blockedBy, closings };
 }
+
+// К12 of D94: the version whose start a correction may move, the one in force on the day or, when none is, the planned
+// one after it. A version that has ended stays as it was (П27).
+export function correctableVersion<T extends Pick<DatedPeriod, "validFrom" | "validTo">>(
+  periods: T[],
+  today: string,
+): T | null {
+  return periodOn(periods, today) ?? periodAfter(periods, today);
+}
+
+export type StartWrite = { id: string; validFrom: string } | { id: string; validTo: string };
+
+export interface StartPlan {
+  // The new start lies outside the room the versions on either side leave: after the start of the one before it and
+  // before the end of its own, which a version after it begins on, or a gap does
+  limit: { side: "after" | "before"; date: string } | null;
+  // In an order that never lays two versions over each other on the way: the one that shrinks goes first
+  writes: StartWrite[];
+}
+
+// К12 of D94: a new start of a live version, a correction of its date and not a new version. The version before it ends
+// on the new start when it ran up to the old one or would run past the new one; a gap the history had stays a gap. The
+// same date is the caller's to skip: it would write the dates there are.
+export function planStart<T extends DatedPeriod>(periods: T[], target: T, validFrom: string): StartPlan {
+  const live = periods.filter((period) => isLivePeriod(period) && period.id !== target.id);
+  const previous = live
+    .filter((period) => period.validFrom < target.validFrom)
+    .reduce<T | null>((last, period) => (last && last.validFrom > period.validFrom ? last : period), null);
+  // A live version after this one cannot overlap it, so this one is closed by then: its end is the bound, gap or not
+  const end = target.validTo;
+  if (previous && validFrom <= previous.validFrom)
+    return { limit: { side: "after", date: previous.validFrom }, writes: [] };
+  if (end !== null && validFrom >= end) return { limit: { side: "before", date: end }, writes: [] };
+  const ownWrite: StartWrite = { id: target.id, validFrom };
+  const reaches = (until: string | null) => until === null || until === target.validFrom || until > validFrom;
+  if (!previous || !reaches(previous.validTo)) return { limit: null, writes: [ownWrite] };
+  const previousWrite: StartWrite = { id: previous.id, validTo: validFrom };
+  return { limit: null, writes: validFrom < target.validFrom ? [previousWrite, ownWrite] : [ownWrite, previousWrite] };
+}

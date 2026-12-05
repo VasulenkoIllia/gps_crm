@@ -2,7 +2,7 @@ import { addDays, firstOfNextMonth, todayKyiv, type SubscriberListItem } from "@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DbClient } from "../../core/db/client.js";
 import { connectTestAppDatabase, connectTestDatabase } from "../../core/db/test-database.js";
-import { createTariff, items } from "../../test-references.js";
+import { createTariff, items, withoutPermission } from "../../test-references.js";
 import { resetClients, startClientApi, type ClientApi } from "../../test-clients.js";
 
 const today = todayKyiv();
@@ -197,5 +197,118 @@ describe("the tariff of a client", () => {
     const isPriceChanged = results[1].statusCode === 204;
     expect(Number(priceKop)).toBe(isPriceChanged ? 55_555 : 10_000);
     expect(await owner.subscriber.count()).toBe(1);
+  });
+
+  // К12 of D94: the date of a version corrected after saving, without choosing the tariff again
+  describe("the date of a version", () => {
+    const moveDate = (id: string, periodId: string, validFrom: string) =>
+      client.call("PATCH", `/subscribers/${id}/tariff-date`, { periodId, validFrom });
+    const tariffFromOf = async (id: string) =>
+      items<SubscriberListItem>(await client.call("GET", "/subscribers")).find((row) => row.id === id)?.tariffFrom;
+
+    it("moves the only version back or ahead, and the list follows", async () => {
+      const { id } = await client.createClient({ tariffValidFrom: today });
+      const [only] = await periods(id);
+
+      expect((await moveDate(id, only!.id, LAST_MONTH)).statusCode).toBe(204);
+      expect(await periods(id)).toEqual([
+        expect.objectContaining({ id: only!.id, validFrom: LAST_MONTH, validTo: null }),
+      ]);
+      expect(await tariffFromOf(id)).toBe(LAST_MONTH);
+
+      expect((await moveDate(id, only!.id, NEXT_FIRST)).statusCode).toBe(204);
+      expect(await tariffFromOf(id)).toBe(NEXT_FIRST);
+      expect(await client.card(id)).toMatchObject({ tariffId: client.tariffId, version: 1 });
+    });
+
+    it("takes the end of the version before along, back and ahead", async () => {
+      const { id } = await client.createClient({ tariffValidFrom: LAST_MONTH });
+      await change(id, LAST_WEEK);
+      const [current] = await periods(id);
+      const earlier = addDays(LAST_WEEK, -3);
+
+      expect((await moveDate(id, current!.id, earlier)).statusCode).toBe(204);
+      expect(await periods(id)).toEqual([
+        expect.objectContaining({ tariffId: otherTariff, validFrom: earlier, validTo: null }),
+        expect.objectContaining({ tariffId: client.tariffId, validFrom: LAST_MONTH, validTo: earlier }),
+      ]);
+
+      expect((await moveDate(id, current!.id, today)).statusCode).toBe(204);
+      expect(await periods(id)).toEqual([
+        expect.objectContaining({ validFrom: today, validTo: null }),
+        expect.objectContaining({ validFrom: LAST_MONTH, validTo: today }),
+      ]);
+      expect(await tariffFromOf(id)).toBe(today);
+    });
+
+    it("stays between the version before and the planned one, saying which day under the field", async () => {
+      const { id } = await client.createClient({ tariffValidFrom: LAST_MONTH });
+      await change(id, LAST_WEEK);
+      await change(id, NEXT_FIRST, client.tariffId);
+      const [, current] = await periods(id);
+
+      const before = await moveDate(id, current!.id, LAST_MONTH);
+      const after = await moveDate(id, current!.id, NEXT_FIRST);
+
+      expect(before.statusCode).toBe(409);
+      const refused = before.json<{ code: string; fieldErrors?: { validFrom?: string } }>();
+      expect(refused.code).toBe("tariff_date_outside");
+      expect(refused.fieldErrors?.validFrom).toContain("пізніше за");
+      expect(after.json<{ message: string }>().message).toContain("раніше за");
+      expect((await periods(id)).map((period) => period.validFrom)).toEqual([NEXT_FIRST, LAST_WEEK, LAST_MONTH]);
+    });
+
+    it("refuses a version that is no longer there and writes nothing for the same date", async () => {
+      const { id } = await client.createClient({ tariffValidFrom: NEXT_FIRST });
+      const [planned] = await periods(id);
+      await change(id, addDays(NEXT_FIRST, 5));
+
+      const gone = await moveDate(id, planned!.id, today);
+      const [now] = await periods(id);
+      const same = await moveDate(id, now!.id, now!.validFrom);
+
+      expect(gone.statusCode).toBe(409);
+      expect(gone.json()).toMatchObject({ code: "tariff_version_changed" });
+      expect(same.statusCode).toBe(204);
+      expect(await client.journal("subscriber.tariff_date_changed")).toEqual([]);
+    });
+
+    // П27: what has ended stays as it was, though a tab left open still names it
+    it("refuses a version that has ended, an archived client and a field it does not know", async () => {
+      const { id } = await client.createClient({ tariffValidFrom: LAST_MONTH });
+      await change(id, LAST_WEEK);
+      const [current, ended] = await periods(id);
+
+      const past = await moveDate(id, ended!.id, addDays(LAST_MONTH, -5));
+      const extra = await client.call("PATCH", `/subscribers/${id}/tariff-date`, {
+        periodId: current!.id,
+        validFrom: today,
+        note: "зайве",
+      });
+      const badId = await moveDate(id, "not-an-id", today);
+      expect((await client.call("POST", `/subscribers/${id}/archive`, {})).statusCode).toBe(204);
+      const archived = await moveDate(id, current!.id, today);
+
+      expect(past.statusCode).toBe(409);
+      expect(past.json()).toMatchObject({ code: "tariff_version_changed" });
+      expect(extra.statusCode).toBe(400);
+      expect(badId.json<{ fieldErrors: { periodId: string } }>().fieldErrors.periodId).toBe(
+        "Некоректний ідентифікатор",
+      );
+      expect(archived.json()).toMatchObject({ code: "subscriber_archived" });
+      expect((await periods(id)).map((period) => period.validFrom)).toEqual([LAST_WEEK, LAST_MONTH]);
+    });
+
+    it("writes the old and the new date to the journal, and needs the right to change a client", async () => {
+      const { id } = await client.createClient({ tariffValidFrom: today });
+      const [only] = await periods(id);
+
+      await moveDate(id, only!.id, LAST_WEEK);
+      const denied = await withoutPermission(owner, "subscribers.write", () => moveDate(id, only!.id, LAST_MONTH));
+
+      const [line] = await client.journal("subscriber.tariff_date_changed");
+      expect(line?.changes).toEqual([{ field: "validFrom", before: today, after: LAST_WEEK }]);
+      expect(denied.statusCode).toBe(403);
+    });
   });
 });

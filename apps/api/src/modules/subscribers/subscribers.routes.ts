@@ -6,6 +6,7 @@ import {
   subscriberCountQuerySchema,
   subscriberCreateSchema,
   subscriberListQuerySchema,
+  subscriberTariffDateInputSchema,
   subscriberTariffInputSchema,
   subscriberUpdateSchema,
   type ActivityList,
@@ -26,6 +27,7 @@ import { changing, creating, idOf } from "../../core/http/route-helpers.js";
 import {
   changeSubscriberCode,
   changeSubscriberTariff,
+  changeSubscriberTariffDate,
   createSubscriber,
   updateSubscriber,
 } from "./subscribers.service.js";
@@ -101,6 +103,16 @@ export function registerSubscriberRoutes(app: FastifyInstance, deps: PackageDeps
     changing((request, id) => {
       const input = parseInput(subscriberTariffInputSchema, request.body);
       return changeSubscriberTariff(deps, activityContext(request), recordScope(request), id, input);
+    }),
+  );
+
+  // К12 of D94: the date of a version, not a new one
+  app.patch(
+    `${PATH}/:id/tariff-date`,
+    write,
+    changing((request, id) => {
+      const input = parseInput(subscriberTariffDateInputSchema, request.body);
+      return changeSubscriberTariffDate(deps, activityContext(request), recordScope(request), id, input);
     }),
   );
 

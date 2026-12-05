@@ -172,6 +172,13 @@ export const subscriberTariffInputSchema = z.strictObject({
 });
 export type SubscriberTariffInput = z.infer<typeof subscriberTariffInputSchema>;
 
+// К12 of D94: the start of a version of the tariff, corrected in place; the version as the form read it
+export const subscriberTariffDateInputSchema = z.strictObject({
+  periodId: z.uuid(INVALID_ID),
+  validFrom: tariffValidFromSchema,
+});
+export type SubscriberTariffDateInput = z.infer<typeof subscriberTariffDateInputSchema>;
+
 export const subscriberCodeInputSchema = z.strictObject({ code: subscriberCodeSchema, ...versionField });
 export type SubscriberCodeInput = z.infer<typeof subscriberCodeInputSchema>;
 

@@ -1,5 +1,6 @@
 import {
   BILLING_MODELS,
+  correctableVersion,
   formatMoney,
   periodAfter,
   periodOn,
@@ -40,6 +41,13 @@ export function tariffVersionsOf(history: TariffVersion[], today: string) {
   const current = periodOn(history, today);
   const next = periodAfter(history, today);
   return { current, next, earlier: history.filter((version) => version !== current && version !== next) };
+}
+
+// К12 of D94: the version «Змінити дату тарифу» corrects, the one the card shows under «Діє з», or the planned first one of
+// a client whose tariff has not begun; with a planned change beside it, that one's date is for «Змінити тариф»
+export function datedTariffVersion(history: TariffVersion[], today: string) {
+  const { current, next } = tariffVersionsOf(history, today);
+  return { version: correctableVersion(history, today), hasPlanned: current !== null && next !== null };
 }
 
 export function tariffVersionText({
