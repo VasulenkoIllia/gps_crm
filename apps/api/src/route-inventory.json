@@ -1089,6 +1089,11 @@
     "access": "can:subscribers.write"
   },
   {
+    "method": "PATCH",
+    "url": "/api/v1/subscribers/:id/tariff-date",
+    "access": "can:subscribers.write"
+  },
+  {
     "method": "GET",
     "url": "/api/v1/subscribers/code-check",
     "access": "can:subscribers.code.change"

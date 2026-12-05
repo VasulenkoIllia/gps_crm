@@ -24,7 +24,7 @@ import { ClientActivityTab } from "./ClientActivityTab";
 import { ContactsTab } from "./ContactsTab";
 import { ContractsTab } from "./ContractsTab";
 import { PayersTab } from "./PayersTab";
-import { CodeChangeModal, SubscriberEditDrawer, TariffChangeModal } from "./SubscriberForms";
+import { CodeChangeModal, SubscriberEditDrawer, TariffChangeModal, TariffDateModal } from "./SubscriberForms";
 import {
   archiveSubscriber,
   deleteSubscriber,
@@ -32,10 +32,10 @@ import {
   restoreSubscriber,
   subscriberKey,
 } from "./subscribers.api";
-import { tariffVersionsOf, tariffVersionText } from "./subscriber-form";
+import { datedTariffVersion, tariffVersionsOf, tariffVersionText } from "./subscriber-form";
 import { useConfirmedAction, type PlannedAction } from "./useConfirmedAction";
 
-const CARD_FORMS = ["edit", "tariff", "suspend", "activate", "code"] as const;
+const CARD_FORMS = ["edit", "tariff", "tariffDate", "suspend", "activate", "code"] as const;
 type CardForm = (typeof CARD_FORMS)[number];
 const isCardForm = (key: string): key is CardForm => (CARD_FORMS as readonly string[]).includes(key);
 type RecordAction = "archive" | "restore" | "delete";
@@ -175,6 +175,9 @@ function SubscriberView({ card }: { card: SubscriberCard }) {
                     { key: "tariff" as const, label: "Змінити тариф" },
                   ]
                 : []),
+              ...(canWrite && datedTariffVersion(card.tariffHistory, todayKyiv()).version
+                ? [{ key: "tariffDate" as const, label: "Змінити дату тарифу" }]
+                : []),
               ...(canChangeStatus && card.objectsActive > 0
                 ? [{ key: "suspend" as const, label: "Призупинити об'єкти" }]
                 : []),
@@ -195,6 +198,7 @@ function SubscriberView({ card }: { card: SubscriberCard }) {
       />
       <SubscriberEditDrawer card={formCard} open={opened?.form === "edit"} onClose={closeForm} />
       <TariffChangeModal card={formCard} open={opened?.form === "tariff"} onClose={closeForm} />
+      <TariffDateModal card={formCard} open={opened?.form === "tariffDate"} onClose={closeForm} />
       <CodeChangeModal card={formCard} open={opened?.form === "code"} onClose={closeForm} />
       {/* The live card: these send no version, and the count in the text follows what a refetch says */}
       <ClientObjectsStatusModal card={card} status="suspended" open={opened?.form === "suspend"} onClose={closeForm} />
