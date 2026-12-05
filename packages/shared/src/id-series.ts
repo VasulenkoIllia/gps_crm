@@ -8,16 +8,18 @@ const NUMBER_TEXT = "Вкажіть номер від 1000";
 const RANGE_TEXT = "Кінець діапазону раніше за початок";
 const PROGRAM_TEXT = "Оберіть програму";
 const PREFIX_TEXT = "До 3 латинських літер, наприклад U, або нічого";
-const CODE_TEXT = "ID: до 3 латинських літер і число від 4 цифр без нуля на початку, наприклад U10001";
+const CODE_TEXT =
+  "ID: до 3 латинських літер і число від 4 цифр без нуля на початку, наприклад U10001, або від 2 до 20 латинських літер";
 // The smallest number of an ID: four digits, as the old IDs of the client have (К1 of D93, subscribers.md П23)
 export const ID_SERIES_MIN = 1_000;
 // A number of a series goes through the API as a number
 export const ID_SERIES_MAX = 999_999_999_999_999;
 const CODE_DIGITS_MAX = 15;
 const PREFIX_FORMAT = /^[A-Z]{0,3}$/;
-// К1, К2 of D93: the letters of a program, then the number. The same rule as the checks of the base.
-const CODE_FORMAT = /^[A-Z]{0,3}[1-9]\d{3,14}$/;
-export const CODE_SORT_FORMAT = /^[A-Z]{0,3}\d{15}$/;
+// К1, К2 of D93: the letters of a program, then the number. К13 of D94: or letters alone, as an old client of the
+// client's table has the name of its company for an ID. The same rule as the checks of the base.
+const CODE_FORMAT = /^(?:[A-Z]{0,3}[1-9]\d{3,14}|[A-Z]{2,20})$/;
+export const CODE_SORT_FORMAT = /^(?:[A-Z]{0,3}\d{15}|[A-Z]{2,20}0{15})$/;
 
 // As a person types it: a space or small letters are no other ID. Only the Latin ones go up: toUpperCase turns «ß» into
 // «SS», and an ID has no letters but A-Z
@@ -31,11 +33,11 @@ export function subscriberCodeOf(text: string): string | null {
   return CODE_FORMAT.test(code) ? code : null;
 }
 
-// D93, К1 (owner, 26.11.2026): a search finds a client by any part of its ID, as a name by any part of it. From 3 characters
-// and with a digit, so a short word of a name does not read every ID: the end of the letters and the start of the number
-// at most, «F70», «0001», as any piece of an ID is
+// D93, К1 (owner, 26.11.2026): a search finds a client by any part of its ID, as a name by any part of it. From 3 characters:
+// the end of the letters and the start of the number at most, «F70», «0001», as any piece of an ID is. К13 of D94: or
+// letters alone, a piece of an ID of letters, «ERRA» of «TERRA»
 export const CODE_SEARCH_MIN = 3;
-const CODE_PART_FORMAT = /^[A-Z]{0,3}\d{1,15}$/;
+const CODE_PART_FORMAT = /^(?:[A-Z]{0,3}\d{1,15}|[A-Z]{3,20})$/;
 
 // The part of an ID a search query is, or null
 export function subscriberCodePartOf(text: string): string | null {
@@ -43,12 +45,19 @@ export function subscriberCodePartOf(text: string): string | null {
   return part.length >= CODE_SEARCH_MIN && CODE_PART_FORMAT.test(part) ? part : null;
 }
 
+// A list of matches goes by ID for a part of one with a digit, so the ID typed whole comes first. A word of Latin letters
+// alone is more often a name, and its matches keep the order of names (К13 of D94).
+export function isCodeOrderQuery(text: string): boolean {
+  return /\d/.test(text) && subscriberCodePartOf(text) !== null;
+}
+
 export const subscriberCodeSchema = z
   .string({ error: CODE_TEXT })
   .transform(normalizeSubscriberCode)
   .refine((code) => CODE_FORMAT.test(code), CODE_TEXT);
 
-// The order of the list by ID: the letters, then the number by its value, so F7001 goes before F70001
+// The order of the list by ID: the letters, then the number by its value, so F7001 goes before F70001. An ID of letters
+// alone takes the number 0: TERRA goes after every T with a number (К13 of D94)
 export function subscriberCodeSortKey(code: string): string {
   const digits = /\d+$/.exec(code)?.[0] ?? "";
   return code.slice(0, code.length - digits.length) + digits.padStart(CODE_DIGITS_MAX, "0");

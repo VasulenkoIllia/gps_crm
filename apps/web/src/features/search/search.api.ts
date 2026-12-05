@@ -1,7 +1,7 @@
 import {
   formatPhone,
   searchResultSchema,
-  subscriberCodePartOf,
+  isCodeOrderQuery,
   type ClientHit,
   type ContactHit,
   type DeviceHit,
@@ -91,7 +91,7 @@ const CODE_ORDER = { sort: "code", order: "asc" };
 // The live list: it holds either the live records or the archive, and the live ones come first in a group too
 function moreOf(key: keyof SearchResult, q: string): string | null {
   // D93, К1: in the order of the group, by ID when the query is a part of one
-  if (key === "clients") return `/subscribers${queryOf({ q, ...(subscriberCodePartOf(q) ? CODE_ORDER : {}) })}`;
+  if (key === "clients") return `/subscribers${queryOf({ q, ...(isCodeOrderQuery(q) ? CODE_ORDER : {}) })}`;
   if (key === "objects") return `/objects${queryOf({ q })}`;
   if (key === "devices" || key === "sims") return `/equipment${queryOf({ tab: key, q })}`;
   return null;
