@@ -11,9 +11,12 @@ import type {
 } from "@gps_crm/shared";
 import type { DbOrTx } from "../../core/db/client.js";
 import { fromDbDate } from "../../core/db/dates.js";
-import { SIMPLE_ROW, simpleTable } from "./references.repository.js";
+import { SIMPLE_LIST_ROW, simpleTable } from "./references.repository.js";
 
-const LIST_ROW = { id: true, name: true, isActive: true, version: true } as const;
+const LIST_ROW = { id: true, name: true, isActive: true, version: true, archiveBatchId: true } as const;
+
+// D96, Д2: a deactivated record goes below every active one, and each part keeps the order of its list
+const ACTIVE_FIRST = { isActive: "desc" } as const;
 
 // The order of a simple reference on its screen and wherever it is listed for a choice (references.md §5)
 const SIMPLE_ORDER: { sortOrder?: "asc"; nameNorm?: "asc"; id?: "asc" }[] = [
@@ -34,6 +37,11 @@ export function listActivePrograms(db: DbOrTx, limit: number): Promise<{ id: str
 
 function statusWhere(query: ReferenceListQuery) {
   return query.status ? { isActive: query.status === "active" } : {};
+}
+
+// Servers and tariffs alone take it: the route refuses it for the rest (D96, Д3)
+function programWhere(query: ReferenceListQuery) {
+  return { ...statusWhere(query), ...(query.programId ? { programId: query.programId } : {}) };
 }
 
 // Prisma's own cursor walks whatever order the list has, so each list keeps its natural one (references.md §5)
@@ -85,8 +93,8 @@ export async function listSimple(
 ): Promise<SimpleReferenceList> {
   const rows = await simpleTable(db, kind).findMany({
     where: statusWhere(query),
-    orderBy: SIMPLE_ORDER,
-    select: SIMPLE_ROW,
+    orderBy: [ACTIVE_FIRST, ...SIMPLE_ORDER],
+    select: SIMPLE_LIST_ROW,
     ...pageArgs(query),
   });
   const { page, nextCursor } = toPage(rows, query.limit);
@@ -95,8 +103,8 @@ export async function listSimple(
 
 export async function listServers(db: DbOrTx, query: ReferenceListQuery, canReadCost: boolean): Promise<ServerList> {
   const rows = await db.monitoringServer.findMany({
-    where: statusWhere(query),
-    orderBy: [{ programId: "asc" }, { nameNorm: "asc" }, { id: "asc" }],
+    where: programWhere(query),
+    orderBy: [ACTIVE_FIRST, { programId: "asc" }, { nameNorm: "asc" }, { id: "asc" }],
     select: { ...LIST_ROW, url: true, programId: true, program: { select: { name: true } } },
     ...pageArgs(query),
   });
@@ -131,8 +139,15 @@ async function countClientsPerTariff(db: DbOrTx, tariffIds: string[]): Promise<M
 
 export async function listTariffs(db: DbOrTx, query: ReferenceListQuery): Promise<TariffList> {
   const rows = await db.tariff.findMany({
-    where: statusWhere(query),
-    orderBy: [{ programId: "asc" }, { serverId: "asc" }, { nameNorm: "asc" }, { billingModel: "asc" }, { id: "asc" }],
+    where: programWhere(query),
+    orderBy: [
+      ACTIVE_FIRST,
+      { programId: "asc" },
+      { serverId: "asc" },
+      { nameNorm: "asc" },
+      { billingModel: "asc" },
+      { id: "asc" },
+    ],
     select: {
       ...LIST_ROW,
       programId: true,
@@ -171,7 +186,7 @@ export async function listTariffs(db: DbOrTx, query: ReferenceListQuery): Promis
 export async function listAddons(db: DbOrTx, query: ReferenceListQuery, canReadCost: boolean): Promise<AddonList> {
   const rows = await db.addon.findMany({
     where: statusWhere(query),
-    orderBy: [{ nameNorm: "asc" }, { id: "asc" }],
+    orderBy: [ACTIVE_FIRST, { nameNorm: "asc" }, { id: "asc" }],
     select: {
       ...LIST_ROW,
       programs: { select: { program: { select: { id: true, name: true } } } },
@@ -200,8 +215,8 @@ export async function listAddons(db: DbOrTx, query: ReferenceListQuery, canReadC
 export async function listSimPlans(db: DbOrTx, query: ReferenceListQuery, canReadCost: boolean): Promise<SimPlanList> {
   const rows = await db.simPlan.findMany({
     where: statusWhere(query),
-    orderBy: [{ operatorId: "asc" }, { sortOrder: "asc" }, { nameNorm: "asc" }, { id: "asc" }],
-    select: { ...SIMPLE_ROW, operatorId: true, operator: { select: { name: true } } },
+    orderBy: [ACTIVE_FIRST, { operatorId: "asc" }, { sortOrder: "asc" }, { nameNorm: "asc" }, { id: "asc" }],
+    select: { ...SIMPLE_LIST_ROW, operatorId: true, operator: { select: { name: true } } },
     ...pageArgs(query),
   });
   const { page, nextCursor } = toPage(rows, query.limit);

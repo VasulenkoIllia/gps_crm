@@ -85,6 +85,44 @@ describe("deactivation and the way back", () => {
     expect(await client.journal("reference.restored")).toMatchObject([{ entityId: id, entityLabel: "Монтажник" }]);
   });
 
+  // D96, Д2 and Д5
+  it("lists a deactivated record below every active one, with the package that brings it back", async () => {
+    const first = await client.create("/contractors", { name: "Ааа" });
+    const second = await client.create("/contractors", { name: "Ббб" });
+    await deactivate(`/contractors/${first}`);
+    const [batch] = await archive();
+
+    expect(items<SimpleReference>(await client.get("/contractors"))).toMatchObject([
+      { id: second, isActive: true, archiveBatchId: null },
+      { id: first, isActive: false, archiveBatchId: batch?.id },
+    ]);
+  });
+
+  it("puts a deactivated tariff below the active ones of every program", async () => {
+    const old = await createTariff(client, place);
+    const current = await createTariff(client, place, { name: "Тариф 2" });
+    const other = await createTariff(client, await createPlace(client, "Програма 2", "Сервер 2"));
+    await deactivate(`/tariffs/${old}`);
+
+    expect((await tariffs()).map(({ id }) => id)).toEqual([current, other, old]);
+  });
+
+  it("brings a record back by the package its row names, with what left along with it", async () => {
+    await deactivate(`/programs/${place.programId}`);
+    const [server] = items<Server>(await client.get("/servers"));
+    expect(server).toMatchObject({ id: place.serverId, isActive: false, archiveBatchId: expect.any(String) as string });
+
+    const answer = await restore(server?.archiveBatchId ?? "");
+
+    expect(answer.statusCode, answer.body).toBe(204);
+    expect(items<SimpleReference>(await client.get("/programs"))).toMatchObject([
+      { id: place.programId, isActive: true, archiveBatchId: null },
+    ]);
+    expect(items<Server>(await client.get("/servers"))).toMatchObject([
+      { id: place.serverId, isActive: true, archiveBatchId: null },
+    ]);
+  });
+
   it("does nothing on a second press", async () => {
     const id = await client.create("/contractors", { name: "Монтажник" });
     await deactivate(`/contractors/${id}`);

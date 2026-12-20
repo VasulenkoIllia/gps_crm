@@ -60,6 +60,7 @@ describe("prices with a date", () => {
           version: 1,
           name: "Послуга 1",
           isActive: true,
+          archiveBatchId: null,
           programs: [{ id: place.programId, name: "Програма 1" }],
           prices: [{ id: expect.any(String) as string, amountKop: 15_000, validFrom: "2026-01-01" }],
           costs: [],

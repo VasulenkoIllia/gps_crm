@@ -17,6 +17,8 @@ const REFERENCES_LOCK = 7_204_512;
 
 const NAMED_SELECT = { id: true, name: true, isActive: true, version: true } as const;
 const SIMPLE_SELECT = { ...NAMED_SELECT, note: true, sortOrder: true } as const;
+// A row of a list also says which package of the archive brings it back (D96, Д5)
+const SIMPLE_LIST_SELECT = { ...SIMPLE_SELECT, archiveBatchId: true } as const;
 
 export interface NamedRecord {
   id: string;
@@ -38,7 +40,9 @@ interface ReferenceTable {
 
 interface SimpleTable {
   findUnique(args: { where: { id: string }; select: typeof SIMPLE_SELECT }): Promise<SimpleRow | null>;
-  findMany(args: Record<string, unknown> & { select: typeof SIMPLE_SELECT }): Promise<SimpleRow[]>;
+  findMany(
+    args: Record<string, unknown> & { select: typeof SIMPLE_LIST_SELECT },
+  ): Promise<(SimpleRow & { archiveBatchId: string | null })[]>;
   create(args: { data: Record<string, unknown>; select: { id: true } }): Promise<{ id: string }>;
 }
 
@@ -63,7 +67,7 @@ export function simpleTable(db: DbOrTx, kind: SimpleReferenceKind): SimpleTable 
   return TABLES[kind](db) as SimpleTable;
 }
 
-export const SIMPLE_ROW = SIMPLE_SELECT;
+export const SIMPLE_LIST_ROW = SIMPLE_LIST_SELECT;
 
 // Changes here are rare and lean on each other: a child and its parent, a price and the one before it. So they run one at
 // a time, and the check a service makes still holds when it writes.

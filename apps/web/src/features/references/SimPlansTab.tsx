@@ -2,7 +2,7 @@ import { OPERATOR_REQUIRED, referenceNameSchema, type SimPlan } from "@gps_crm/s
 import { Form, Input, InputNumber } from "antd";
 import { useMemo } from "react";
 import { useCan } from "../../lib/session";
-import { DictSelect, FormModal, zodRule, type DataTableColumn } from "../../ui";
+import { DictSelect, EmptyValue, FormModal, zodRule, type DataTableColumn } from "../../ui";
 import { PricedTab } from "./PricedTab";
 import { FirstCostFields, firstCostOf, priceColumns, type FirstCostValues } from "./PriceParts";
 import type { RowFormProps, TabProps } from "./ReferenceTab";
@@ -74,6 +74,8 @@ function buildColumns(canReadCost: boolean): DataTableColumn<SimPlan>[] {
   return [
     { title: "Оператор", dataIndex: "operatorName" },
     { title: "Назва", dataIndex: "name" },
+    // D96, Д4: as in the simple references, and not in the form alone
+    { title: "Примітка", dataIndex: "note", render: (note: string | null) => note ?? <EmptyValue /> },
     ...(canReadCost ? priceColumns<SimPlan>(COST_LABEL, "Наступна вартість", (row) => row.costs) : []),
   ];
 }

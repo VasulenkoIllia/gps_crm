@@ -62,13 +62,15 @@ const LIST_SCHEMAS: { [K in ReferenceKind]: { parse: (value: unknown) => Referen
 
 interface PageParams {
   status?: string;
+  programId?: string;
   cursor?: string | null;
   limit?: number;
 }
 
-export function referenceListQuery({ status, cursor, limit }: PageParams): string {
+export function referenceListQuery({ status, programId, cursor, limit }: PageParams): string {
   const params = new URLSearchParams();
   if (status) params.set("status", status);
+  if (programId) params.set("programId", programId);
   if (cursor) params.set("cursor", cursor);
   if (limit) params.set("limit", String(limit));
   const query = params.toString();

@@ -68,6 +68,7 @@ describe("tariffs", () => {
         version: 1,
         name: "Тариф 1",
         isActive: true,
+        archiveBatchId: null,
         programId: place.programId,
         programName: "Програма 1",
         serverId: place.serverId,

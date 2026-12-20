@@ -26,6 +26,7 @@ const FREE_SERVER = "Сервер безкоштовної програми";
 const FREE_TARIFF = "Безкоштовний";
 const ADDON = "Послуга 1";
 const OPERATOR = "Оператор 1";
+const PLAN_NOTE = "Для трекерів";
 const PAST_DATE = "01.01.2026";
 const CLIENT_COUNT_COLUMN = 5;
 // К2 of D93: the series of a program, set before its first client
@@ -116,8 +117,11 @@ test.describe.serial("the references", () => {
     await openAddForm(page, "sim-plans", "Додати тариф оператора");
     await pick(page, "Оператор", OPERATOR);
     await page.getByRole("dialog").getByLabel("Назва").fill("План 1");
+    await page.getByRole("dialog").getByLabel("Примітка").fill(PLAN_NOTE);
     await pressInForm(page, "Зберегти й додати ще");
     await expect(page.getByRole("row", { name: /План 1/ })).toContainText(OPERATOR);
+    // Д4 of D96: the note stands in the table, not in the form alone
+    await expect(page.getByRole("row", { name: /План 1/ })).toContainText(PLAN_NOTE);
 
     // The operator stays for the next plan, and that is no unsaved work to ask about
     await page.getByRole("dialog").getByRole("button", { name: "Скасувати" }).click();
@@ -170,6 +174,28 @@ test.describe.serial("the references", () => {
     await save(page);
     // Not a tail of 10,00 or 150,00: the sum stands after the period, with no digit before it
     await expect(page.getByRole("row", { name: new RegExp(FREE_TARIFF) })).toContainText(/(^|[^\d,])0,00 грн/);
+  });
+
+  // Д3 of D96: the server waits for Д6, which may take it from the tariff
+  test("tariffs and servers filter by program", async ({ page }) => {
+    await page.goto("/references?tab=tariffs");
+    await page.getByRole("combobox", { name: "Програма" }).click();
+    await page.getByRole("option", { name: SECOND_PROGRAM, exact: true }).click();
+    await expect(page.getByText("За цими фільтрами нічого немає")).toBeVisible();
+    await expect(page).toHaveURL(/programId=/);
+
+    await page.getByRole("combobox", { name: "Програма" }).click();
+    await page.getByRole("option", { name: PROGRAM, exact: true }).click();
+    await expect(page.getByRole("row", { name: new RegExp(FREE_TARIFF) })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("row", { name: new RegExp(FREE_TARIFF) })).toBeVisible();
+
+    await page.getByRole("tab", { name: "Сервери" }).click();
+    await expect(page).not.toHaveURL(/programId=/);
+    await expect(page.getByRole("row", { name: new RegExp(FREE_SERVER) })).toBeVisible();
+    await page.getByRole("combobox", { name: "Програма" }).click();
+    await page.getByRole("option", { name: SECOND_PROGRAM, exact: true }).click();
+    await expect(page.getByText("За цими фільтрами нічого немає")).toBeVisible();
   });
 
   test("the series of ID of a program are set on their own screen, and a type moves over with a warning", async ({
@@ -301,7 +327,11 @@ test.describe.serial("the references", () => {
 
     await page.goto("/references?tab=tariffs&status=inactive");
     await expect(page.getByRole("row", { name: NEW_VERSION_ROW })).toContainText("Деактивований");
-    await expect(page.getByRole("button", { name: `Дії: ${NEW_TARIFF}`, exact: true })).toHaveCount(0);
+    // Not edited until it is back: its menu holds the way back alone (Д5 of D96)
+    await page.getByRole("button", { name: `Дії: ${NEW_TARIFF}`, exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Відновити", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Змінити", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await page.goto("/references?tab=tariffs&status=active");
     await expect(page.getByText("За цими фільтрами нічого немає")).toBeVisible();
 
@@ -325,6 +355,23 @@ test.describe.serial("the references", () => {
     await expect(page.getByRole("cell", { name: NEW_VERSION_ROW })).toBeVisible();
     await page.goto("/references?tab=servers&status=inactive");
     await expect(page.getByText("За цими фільтрами нічого немає")).toBeVisible();
+  });
+
+  // Д2 and Д5 of D96: below the active ones while out, and back from its own row, with nothing left in the archive
+  test("a deactivated record goes down the list and comes back from its row", async ({ page }) => {
+    await deactivate(page, "tracker-models", "Модель 1");
+    await expect(page.getByRole("row").nth(1)).toContainText("Модель 2");
+    await expect(page.getByRole("row").nth(2)).toContainText("Модель 1");
+
+    await rowAction(page, "Модель 1", "Відновити");
+    await expect(page.getByRole("dialog")).toContainText("повернуться записи, деактивовані з ним одночасно");
+    await save(page, "Відновити");
+    await expect(page.getByText("Запис відновлено")).toBeVisible();
+    await expect(page.getByRole("row").nth(1)).toContainText("Модель 1");
+    await expect(page.getByRole("row", { name: /Модель 1/ })).toContainText("Активний");
+
+    await page.goto("/archive");
+    await expect(page.getByText("В архіві поки нічого немає")).toBeVisible();
   });
 
   test("the journal shows what happened to the references, in people's words", async ({ page }) => {

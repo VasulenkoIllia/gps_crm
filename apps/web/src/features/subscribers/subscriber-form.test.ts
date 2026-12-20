@@ -13,6 +13,7 @@ const tariff = (id: string, programId: string): Tariff => ({
   billingModel: "month",
   priceKop: 15_000,
   isActive: true,
+  archiveBatchId: null,
   isSelected: false,
   clientCount: 0,
   basedOnName: null,

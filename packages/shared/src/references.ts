@@ -64,18 +64,31 @@ export const REFERENCE_STATUS_META = {
   inactive: { label: "Деактивований", tone: "neutral" },
 } as const;
 
-export const referenceListQuerySchema = z.strictObject({
+const listQueryFields = {
   cursor: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(REFERENCE_PAGE_MAX).default(REFERENCE_PAGE_DEFAULT),
   status: z.enum([REFERENCE_STATUS.active, REFERENCE_STATUS.inactive]).optional(),
-});
-export type ReferenceListQuery = z.infer<typeof referenceListQuerySchema>;
+};
+
+export const referenceListQuerySchema = z.strictObject(listQueryFields);
+
+// The kinds whose rows belong to one program take the filter «Програма» of their screens (D96, Д3). Elsewhere the
+// filter is refused rather than ignored: a whole list would pass for a filtered one.
+const PROGRAM_FILTER_KINDS: readonly ReferenceKind[] = ["servers", "tariffs"];
+export const programReferenceListQuerySchema = z.strictObject({ ...listQueryFields, programId: z.uuid().optional() });
+export type ReferenceListQuery = z.infer<typeof programReferenceListQuerySchema>;
+
+export function hasProgramFilter(kind: ReferenceKind): boolean {
+  return PROGRAM_FILTER_KINDS.includes(kind);
+}
 
 const baseFields = {
   id: z.string(),
   version: z.number(),
   name: z.string(),
   isActive: z.boolean(),
+  // Set while deactivated: the package of the archive that brings the record back, from its own row too (D96, Д5)
+  archiveBatchId: z.string().nullable(),
 };
 
 const simpleFields = { ...baseFields, note: z.string().nullable(), sortOrder: z.number() };

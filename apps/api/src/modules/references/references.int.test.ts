@@ -1,4 +1,4 @@
-import { SIMPLE_REFERENCE_KINDS, type Server, type SimPlan, type SimpleReference } from "@gps_crm/shared";
+import { SIMPLE_REFERENCE_KINDS, type Server, type SimPlan, type SimpleReference, type Tariff } from "@gps_crm/shared";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DbClient } from "../../core/db/client.js";
@@ -43,7 +43,7 @@ describe("the plain reference lists", () => {
     it("adds a value, changes it and writes both to the journal", async () => {
       const id = await client.create(`/${kind}`, { name: "  Значення  ", note: "Примітка", sortOrder: 3 });
       expect(await list()).toEqual([
-        { id, version: 1, name: "Значення", note: "Примітка", sortOrder: 3, isActive: true },
+        { id, version: 1, name: "Значення", note: "Примітка", sortOrder: 3, isActive: true, archiveBatchId: null },
       ]);
 
       const changed = await client.patch(`/${kind}/${id}`, { name: "Інше", note: null, sortOrder: 3, version: 1 });
@@ -125,6 +125,7 @@ describe("the plain reference lists", () => {
           version: 1,
           name: "Сервер 1",
           isActive: true,
+          archiveBatchId: null,
           programId,
           programName: "Програма 1",
           url: "https://server.example",
@@ -212,6 +213,7 @@ describe("the plain reference lists", () => {
           note: "Нова примітка",
           sortOrder: 2,
           isActive: true,
+          archiveBatchId: null,
           operatorId,
           operatorName: "Оператор",
           costs: [{ id: expect.any(String) as string, ...FIRST_COST }],
@@ -239,6 +241,39 @@ describe("the plain reference lists", () => {
 
       const second = await client.get(`/contractors?limit=2&cursor=${first.nextCursor}`);
       expect(second.json()).toMatchObject({ items: [{ name: "Ввв" }], nextCursor: null });
+    });
+
+    // D96, Д2: the cursor crosses from the active part to the deactivated one, and starts from a deactivated row too
+    it("pages over the line between active and deactivated records without losing a row", async () => {
+      const ids = new Map<string, string>();
+      for (const name of ["Ааа", "Ббб", "Ввв", "Ггг"]) ids.set(name, await client.create("/contractors", { name }));
+      for (const name of ["Ааа", "Ввв"]) await client.post(`/contractors/${ids.get(name) ?? ""}/deactivate`);
+      const page = async (query: string) =>
+        (await client.get(`/contractors?${query}`)).json<{ items: { name: string }[]; nextCursor: string }>();
+
+      const first = await page("limit=2");
+      const second = await page(`limit=2&cursor=${first.nextCursor}`);
+      const fromDeactivated = await page(`limit=1&cursor=${ids.get("Ааа") ?? ""}`);
+
+      expect([...first.items, ...second.items].map(({ name }) => name)).toEqual(["Ббб", "Ггг", "Ааа", "Ввв"]);
+      expect(second.nextCursor).toBeNull();
+      expect(fromDeactivated.items.map(({ name }) => name)).toEqual(["Ввв"]);
+    });
+
+    // D96, Д3
+    it("filters servers and tariffs by program, and refuses the filter where a row has no program", async () => {
+      const first = await createPlace(client);
+      const second = await createPlace(client, "Програма 2", "Сервер 2");
+      const firstTariff = await createTariff(client, first);
+      await createTariff(client, second);
+
+      const tariffIds = items<Tariff>(await client.get(`/tariffs?programId=${first.programId}`)).map(({ id }) => id);
+      expect(tariffIds).toEqual([firstTariff]);
+      const serverIds = items<Server>(await client.get(`/servers?programId=${second.programId}`)).map(({ id }) => id);
+      expect(serverIds).toEqual([second.serverId]);
+      expect(items(await client.get(`/tariffs?programId=${UNKNOWN_ID}&status=active`))).toEqual([]);
+      expect((await client.get("/tariffs?programId=abc")).statusCode).toBe(400);
+      expect((await client.get(`/contractors?programId=${first.programId}`)).statusCode).toBe(400);
     });
 
     it("refuses a limit above the largest page and an unknown key", async () => {
