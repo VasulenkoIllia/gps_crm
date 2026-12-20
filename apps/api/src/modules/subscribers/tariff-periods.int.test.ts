@@ -35,6 +35,15 @@ describe("the tariff of a client", () => {
     await owner.$disconnect();
   });
 
+  // D96: the form of a new client asks no date
+  it("puts the first tariff of a new client from the day it is made when no day comes", async () => {
+    const { id } = await client.createClient({ tariffValidFrom: undefined });
+
+    expect(await periods(id)).toEqual([
+      expect.objectContaining({ tariffId: client.tariffId, validFrom: today, validTo: null }),
+    ]);
+  });
+
   it("opens a new version and closes the one before it on the same day", async () => {
     const { id } = await client.createClient({ tariffValidFrom: LAST_MONTH });
 

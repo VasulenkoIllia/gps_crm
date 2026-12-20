@@ -198,7 +198,6 @@ export interface NewClient {
   name: string;
   program: string;
   tariff: RegExp;
-  validFrom?: string;
   type?: string;
   taxId?: string;
   // К1 of D93: the ID of an old client, typed over the one of the series
@@ -217,7 +216,6 @@ const NEW_CLIENT_LABELS = [
   "Тариф",
   "Знижка",
   "Відстрочка оплати, днів",
-  "Діє з",
   "Посилання на CRM",
   "Примітка",
   "ПІБ",
@@ -260,7 +258,6 @@ export async function createClient(page: Page, client: NewClient): Promise<strin
   await expect(code).toHaveValue(/^[A-Z]{0,3}\d{4,}$/);
   if (client.code) await code.fill(client.code);
   await pick(page, "Тариф", client.tariff);
-  if (client.validFrom) await typeDate(page, "Діє з", client.validFrom);
   if (type === PERSON) await expect(form.getByLabel("ПІБ", { exact: true })).toHaveValue(client.name);
   else await form.getByLabel("ПІБ", { exact: true }).fill("Контактна Особа");
   await form.getByLabel("Телефон").fill(client.phone ?? DEFAULT_PHONE);

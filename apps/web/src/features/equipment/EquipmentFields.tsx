@@ -37,17 +37,21 @@ function NumberField({ name, value, isDigits, search, ...field }: NumberFieldPro
 interface PastDateFieldProps {
   label: string;
   name: string | (string | number)[];
+  extra?: string;
+  // D96: starts empty, and the server takes another date of the form for it
+  isOptional?: boolean;
 }
 
 // Stage 1 takes no date ahead: what happened on a day is written on that day or after it
-export function PastDateField({ label, name }: PastDateFieldProps) {
+export function PastDateField({ label, name, extra, isOptional = false }: PastDateFieldProps) {
   return (
     <Form.Item
       label={label}
       name={name}
-      required
-      initialValue={todayKyiv()}
-      rules={[{ required: true, message: "Оберіть дату" }]}
+      required={!isOptional}
+      extra={extra}
+      initialValue={isOptional ? undefined : todayKyiv()}
+      rules={isOptional ? [] : [{ required: true, message: "Оберіть дату" }]}
     >
       <DateInput className="form-control-wide" disabledDate={isFutureDay} />
     </Form.Item>

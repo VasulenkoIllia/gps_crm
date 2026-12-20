@@ -26,6 +26,8 @@ const TARIFF_TEXT = "Оберіть тариф";
 const STATUS_TEXT = "Оберіть статус";
 const STATUS_DATE_TEXT = "Статус не може діяти раніше дати підключення";
 const INSTALLED_DATE_TEXT = "Дата встановлення раніше дати підключення";
+const INSTALLED_ACTIVE_DATE_TEXT = "Дата встановлення раніше дати «Активний з»";
+const CONNECTED_TEXT = "Вкажіть дату підключення";
 const TERMS_TEXT = "Вкажіть, що змінюється";
 const PAYER_DATE_TEXT = "Для платника оберіть сьогодні або минулу дату";
 const SIM_CHOICE_TEXT = "Оберіть нову SIM або перенесіть стару";
@@ -89,9 +91,10 @@ export const objectCreateSchema = z
     status: z.enum(OBJECT_STATUS_KEYS, { error: STATUS_TEXT }),
     statusFrom: pastDateSchema,
     disconnectReasonId: optionalId.optional(),
-    connectedOn: pastDateSchema,
+    // D96: left out (an active object only), the object is connected the day of its status and the tracker went on then
+    connectedOn: pastDateSchema.nullish(),
     device: deviceChoiceSchema,
-    installedOn: installedOnSchema,
+    installedOn: installedOnSchema.nullish(),
     contractorId: optionalId.optional(),
     sim: simChoiceSchema,
     payerId: z.uuid(PAYER_TEXT),
@@ -107,15 +110,25 @@ export const objectCreateSchema = z
     if (input.status !== "disconnected" && input.disconnectReasonId) {
       context.addIssue({ code: "custom", path: ["disconnectReasonId"], message: REASON_ONLY_TEXT });
     }
-    if (input.statusFrom && input.statusFrom < input.connectedOn) {
+    // D96: only an active object may leave it out; a suspended, repaired or disconnected one was connected before
+    if (input.status !== "active" && !input.connectedOn) {
+      context.addIssue({ code: "custom", path: ["connectedOn"], message: CONNECTED_TEXT });
+    }
+    const connectedOn = input.connectedOn ?? input.statusFrom;
+    if (input.statusFrom && input.statusFrom < connectedOn) {
       context.addIssue({ code: "custom", path: ["statusFrom"], message: STATUS_DATE_TEXT });
     }
-    if (input.installedOn && input.installedOn < input.connectedOn) {
-      context.addIssue({ code: "custom", path: ["installedOn"], message: INSTALLED_DATE_TEXT });
+    if (input.installedOn && input.installedOn < connectedOn) {
+      const message = input.connectedOn ? INSTALLED_DATE_TEXT : INSTALLED_ACTIVE_DATE_TEXT;
+      context.addIssue({ code: "custom", path: ["installedOn"], message });
     }
     if (hasRepeatedAddon(input.addons)) {
       context.addIssue({ code: "custom", path: ["addons"], message: ADDON_TWICE_TEXT });
     }
+  })
+  .transform(({ connectedOn, installedOn, ...input }) => {
+    const connected = connectedOn ?? input.statusFrom;
+    return { ...input, connectedOn: connected, installedOn: installedOn ?? connected };
   });
 export type ObjectCreate = z.infer<typeof objectCreateSchema>;
 

@@ -12,7 +12,10 @@ import { Form, Input, InputNumber } from "antd";
 import { DictSelect, MoneyInput, zodRule } from "../../ui";
 import { usePaymentTaxId } from "./PayerFields";
 import { SubscriberCodeField, type OfferedCode } from "./SubscriberCodeField";
-import { ProgramField, TariffDateField, TariffField } from "./TariffFields";
+import { ProgramField, TariffField } from "./TariffFields";
+
+// D96: a new client asks no date, its tariff is from the day it is made; another day is set later in its card
+const FIRST_TARIFF_NOTE = "Діє з дня створення клієнта. Змінити дату можна потім у картці клієнта";
 
 const TYPE_OPTIONS = Object.entries(SUBSCRIBER_TYPES).map(([value, label]) => ({ value, label, isActive: true }));
 const TAX_ID_REQUIRED = "Вкажіть ЄДРПОУ або ІПН";
@@ -32,7 +35,7 @@ interface SubscriberFieldsProps {
   // Left out on a new client: the one who creates it is its manager, the server sets that (subscribers.md П14)
   managers?: { options: { value: string; label: string; isActive: boolean }[]; isLoading: boolean; hasError: boolean };
   // Only a new client: its first tariff and its ID, each field in its place of the order of К10 (D93)
-  tariff?: { open: boolean; dateName: string; offered: OfferedCode };
+  tariff?: { open: boolean; offered: OfferedCode };
   initial?: Partial<Omit<SubscriberValues, "taxId" | "crmUrl" | "note">> & {
     taxId?: string | null;
     crmUrl?: string | null;
@@ -88,7 +91,7 @@ export function SubscriberFields({ managers, tariff, initial }: SubscriberFields
       >
         <DictSelect options={TYPE_OPTIONS} />
       </Form.Item>
-      {tariff && <TariffField open={tariff.open} />}
+      {tariff && <TariffField open={tariff.open} extra={FIRST_TARIFF_NOTE} />}
       <Form.Item
         label="Знижка"
         name="discount"
@@ -109,7 +112,6 @@ export function SubscriberFields({ managers, tariff, initial }: SubscriberFields
       >
         <InputNumber min={0} precision={0} className="form-number" />
       </Form.Item>
-      {tariff && <TariffDateField dateName={tariff.dateName} isFirst />}
       <Form.Item
         label="Посилання на CRM"
         name="crmUrl"

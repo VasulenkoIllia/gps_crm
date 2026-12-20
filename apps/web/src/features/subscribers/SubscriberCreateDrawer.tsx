@@ -19,7 +19,6 @@ interface CreateValues extends Omit<SubscriberValues, "managerId"> {
   code: string;
   programId: string;
   tariffId: string;
-  tariffValidFrom: string;
   contact: object;
   payer: object;
 }
@@ -75,7 +74,7 @@ export function SubscriberCreateDrawer({ open, onClose }: { open: boolean; onClo
       onSubmit={(values, isAddingAnother) => save.submit(toInput(values, offered.offer), isAddingAnother)}
     >
       <DuplicatesNotice />
-      <SubscriberFields tariff={{ open, dateName: "tariffValidFrom", offered }} />
+      <SubscriberFields tariff={{ open, offered }} />
       <h3 className="form-section-title">Основна контактна особа</h3>
       <p className="form-note">
         Система сама позначить її основною й активною, вона отримуватиме повідомлення про оплату й технічні. Без

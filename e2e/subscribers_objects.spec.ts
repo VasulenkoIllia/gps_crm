@@ -73,15 +73,25 @@ const PHOTO = {
 };
 const ACT = { name: "акт.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\nакт") };
 
-async function fillNewObject(page: Page, name: string | null, imei: string, iccid: string): Promise<void> {
+interface NewObject {
+  name: string | null;
+  imei: string;
+  iccid: string;
+  // D96: the day of connection and of the tracker may be left out, and then they are the day of the status
+  hasExtraDates: boolean;
+}
+
+async function fillNewObject(page: Page, { name, imei, iccid, hasExtraDates }: NewObject): Promise<void> {
   const form = page.getByRole("dialog");
   if (name) await form.getByLabel("Назва").fill(name);
   await form.getByLabel("IMEI").fill(imei);
   await form.getByLabel("ICCID").fill(iccid);
   // The day of a status reads as the status: «Активний з» for a new object
   await typeDate(page, "Активний з", shownDate(MONTH_AGO));
-  await typeDate(page, "Дата підключення", shownDate(MONTH_AGO));
-  await typeDate(page, "Дата встановлення трекера", shownDate(WEEK_AGO));
+  if (hasExtraDates) {
+    await typeDate(page, "Дата підключення", shownDate(MONTH_AGO));
+    await typeDate(page, "Дата встановлення трекера", shownDate(WEEK_AGO));
+  }
   await pick(page, "Підрядник", CONTRACTOR);
 }
 
@@ -111,7 +121,7 @@ test.describe.serial("the objects and the equipment", () => {
   test.use({ storageState: ADMIN_SESSION_FILE });
 
   test("a tracker is registered into the stock before any object needs it", async ({ page }) => {
-    await createClient(page, { name: CLIENT, program: PROGRAM, tariff: TARIFF, validFrom: firstOfNextMonth(TODAY) });
+    await createClient(page, { name: CLIENT, program: PROGRAM, tariff: TARIFF });
 
     await page.goto("/equipment");
     await page.getByRole("button", { name: "Новий трекер" }).click();
@@ -141,7 +151,7 @@ test.describe.serial("the objects and the equipment", () => {
     const form = page.getByRole("dialog");
     // From the card of a client the client is settled
     await expect(formLabels(form)).toHaveText(NEW_OBJECT_LABELS.filter((label) => label !== "Клієнт"));
-    await fillNewObject(page, OBJECT, IMEI, ICCID);
+    await fillNewObject(page, { name: OBJECT, imei: IMEI, iccid: ICCID, hasExtraDates: true });
     await expect(form.getByText("Цей запис уже є і вільний: його й буде встановлено")).toBeVisible();
     await expect(form.getByLabel("Модель")).toHaveCount(0);
     await form.getByLabel("Номер").fill(SIM_PHONE);
@@ -418,7 +428,7 @@ test.describe.serial("the objects and the equipment", () => {
     await form.getByLabel("Клієнт").click();
     await form.getByLabel("Клієнт").fill(CLIENT);
     await page.getByRole("option", { name: new RegExp(CLIENT) }).click();
-    await fillNewObject(page, null, SECOND_IMEI, "8938003990000000037");
+    await fillNewObject(page, { name: null, imei: SECOND_IMEI, iccid: "8938003990000000037", hasExtraDates: false });
     // О2: a new tracker wants its model, a new SIM its operator and plan
     await pressInForm(page, "Створити й додати ще");
     for (const text of ["Оберіть модель трекера", "Оберіть оператора", "Оберіть тариф оператора"]) {
@@ -437,6 +447,9 @@ test.describe.serial("the objects and the equipment", () => {
     await page.getByLabel("Пошук", { exact: true }).fill(SECOND_IMEI);
     await page.getByRole("row", { name: new RegExp(SECOND_IMEI) }).click();
     await expect(page.getByRole("heading", { name: SECOND_IMEI, exact: true })).toBeVisible();
+    // D96: both dates left out, the object is connected on the day of its status
+    const connected = page.locator(".fact-row").filter({ has: page.getByText("Дата підключення", { exact: true }) });
+    await expect(connected).toContainText(shownDate(MONTH_AGO));
     await cardAction(page, SECOND_IMEI, "Видалити");
     await page.getByRole("dialog").getByRole("button", { name: "Видалити" }).click();
     await expect(page.getByRole("heading", { name: "Об'єкти" })).toBeVisible();

@@ -60,7 +60,12 @@ export function ObjectMainFields({ open, isClientFixed }: { open: boolean; isCli
       <Form.Item label="Статус" name="status" required initialValue="active">
         <DictSelect options={STATUS_OPTIONS} />
       </Form.Item>
-      <PastDateField label={statusFromLabel(status)} name="statusFrom" />
+      <PastDateField
+        label={statusFromLabel(status)}
+        name="statusFrom"
+        // D96: the client asked what this day means; stage 2 bills an active object from it
+        extra={status === "active" ? "З цього дня рахуватиметься абонплата" : undefined}
+      />
       {status === "disconnected" && (
         <Form.Item
           label="Причина відключення"
@@ -173,6 +178,30 @@ function SensorRows() {
         </>
       )}
     </Form.List>
+  );
+}
+
+// D96: an active object asks one date, the one of its status; these two follow it when left empty (the server fills
+// them). A suspended, repaired or disconnected one was connected before that day, so its connection is asked.
+export function ObjectExtraDateFields() {
+  const form = Form.useFormInstance();
+  const status = Form.useWatch("status", form) as ObjectStatus | undefined;
+  const isActive = status === undefined || status === "active";
+  return (
+    <>
+      <PastDateField
+        label="Дата підключення"
+        name="connectedOn"
+        isOptional={isActive}
+        extra={isActive ? "Якщо не вказати, буде як «Активний з»" : undefined}
+      />
+      <PastDateField
+        label="Дата встановлення трекера"
+        name="installedOn"
+        isOptional
+        extra="Якщо не вказати, буде як дата підключення"
+      />
+    </>
   );
 }
 

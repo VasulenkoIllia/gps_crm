@@ -61,9 +61,11 @@ test.describe.serial("the clients", () => {
   let personCode = "";
 
   test("a person, a company and a state client take their ID from their own series", async ({ page }) => {
-    const validFrom = shownDate(todayKyiv());
-    personCode = await createClient(page, { name: PERSON, program: PROGRAM, tariff: TARIFF, validFrom });
+    personCode = await createClient(page, { name: PERSON, program: PROGRAM, tariff: TARIFF });
     expect(personCode).toMatch(PERSON_CODE);
+    // D96: the form asks no date, and the first tariff is from the day the client is made
+    const startedOn = page.locator(".fact-row").filter({ has: page.getByText("Тариф діє з", { exact: true }) });
+    await expect(startedOn).toContainText(shownDate(todayKyiv()));
 
     // К1: an old client, its ID typed over the offer of the series
     const companyCode = await createClient(page, {
@@ -77,20 +79,15 @@ test.describe.serial("the clients", () => {
     });
     expect(companyCode).toBe(OLD_CODE);
 
-    // К7 (D93): a new client may be put on its tariff from any day ahead, not only the first of the next month
-    const stateFrom = shownDate(addDays(firstOfNextMonth(todayKyiv()), 14));
     const stateCode = await createClient(page, {
       name: STATE_CLIENT,
       type: STATE_TYPE,
       taxId: "87654322",
       program: PROGRAM,
       tariff: TARIFF,
-      validFrom: stateFrom,
       phone: "+380503334455",
     });
     expect(stateCode).toBe("100000");
-    await searchList(page, STATE_CLIENT);
-    await expect(page.getByRole("row", { name: new RegExp(STATE_CLIENT) })).toContainText(`з ${stateFrom}`);
   });
 
   test("a client is found by its ID, with letters typed small or without letters", async ({ page }) => {
@@ -199,13 +196,13 @@ test.describe.serial("the clients", () => {
     await save(page);
     await expect(page.getByText(LETTERS_CODE, { exact: true })).toBeVisible();
 
-    // Its first tariff was ahead: corrected into the past, it is in force and stands under «Діє з»
+    // Its first tariff is from the day it was made (D96): corrected into the past, it stands under «Тариф діє з»
     const corrected = shownDate(addDays(todayKyiv(), -10));
     await cardAction(page, STATE_CLIENT, "Змінити дату тарифу");
     await expect(page.getByRole("dialog").getByText("Тариф лишається той самий", { exact: false })).toBeVisible();
     await typeDate(page, "Нова дата", corrected);
     await save(page);
-    const startedOn = page.locator(".fact-row").filter({ has: page.getByText("Діє з", { exact: true }) });
+    const startedOn = page.locator(".fact-row").filter({ has: page.getByText("Тариф діє з", { exact: true }) });
     await expect(startedOn).toContainText(corrected);
 
     await openTab(page, "Журнал дій");

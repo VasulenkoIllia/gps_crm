@@ -51,7 +51,8 @@ function factsOf(card: SubscriberCard): Fact[] {
     { label: "Програма", value: card.programName },
     { label: "Тариф", value: tariff ? tariffVersionText(tariff) : <EmptyValue /> },
     { label: "Ціна за тарифом", value: <Money kop={tariff?.priceKop} /> },
-    { label: "Діє з", value: <DateText value={tariff?.validFrom} /> },
+    // D96: managers read a bare «Діє з» as «оплачено до»
+    { label: "Тариф діє з", value: <DateText value={tariff?.validFrom} /> },
     ...(next
       ? [
           {

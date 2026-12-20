@@ -183,6 +183,18 @@ describe("objects", () => {
       expect(response.body).toContain("Вкажіть дату встановлення трекера");
     });
 
+    // D96: the form asks the day of the status alone, and the other two dates follow it
+    it("connects an object and puts its tracker on the day of its status when both dates are left out", async () => {
+      const id = await client.createObject({ statusFrom: WEEK_AGO, connectedOn: undefined, installedOn: undefined });
+
+      expect(await client.objectCard(id)).toMatchObject({
+        statusFrom: WEEK_AGO,
+        connectedOn: WEEK_AGO,
+        device: { installedOn: WEEK_AGO },
+        sim: { installedOn: WEEK_AGO },
+      });
+    });
+
     it("gives an object a tariff of any program from a date, on the tariff of the client before it", async () => {
       const place = await createPlace(client, "Програма 2", "Сервер 2");
       const tariffId = await createTariff(client, place, { name: "Тариф 2" });

@@ -4,12 +4,13 @@ import { Alert, App, Form, type FormInstance } from "antd";
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { DictSelect, FormDrawer } from "../../ui";
-import { ContractorField, DeviceChoiceFields, PastDateField, SimChoiceFields } from "../equipment/EquipmentFields";
+import { ContractorField, DeviceChoiceFields, SimChoiceFields } from "../equipment/EquipmentFields";
 import { useRecordSave } from "../references/reference-form";
 import { fetchSubscriber, refreshClients, subscriberKey } from "../subscribers/subscribers.api";
 import { toObjectInput, usePayerOptions, type ObjectCreateValues } from "./object-form";
 import {
   ObjectAddonFields,
+  ObjectExtraDateFields,
   ObjectExtraFields,
   ObjectFilesField,
   ObjectMainFields,
@@ -165,8 +166,7 @@ export function ObjectCreateDrawer({ open, onClose, subscriberId }: ObjectCreate
       <h3 className="form-section-title">Тариф</h3>
       <ObjectTariffFields open={open} client={client.data} />
       <h3 className="form-section-title">Додатково</h3>
-      <PastDateField label="Дата підключення" name="connectedOn" />
-      <PastDateField label="Дата встановлення трекера" name="installedOn" />
+      <ObjectExtraDateFields />
       <WorkBeforeTrackerNotice />
       <ContractorField open={open} />
       <ObjectFilesField />

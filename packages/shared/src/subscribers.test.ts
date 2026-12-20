@@ -142,6 +142,11 @@ describe("the form of a client", () => {
     expect(problemsOf({ tariffValidFrom: "2100-01-01" }).tariffValidFrom).toBe("Вкажіть дату");
   });
 
+  // D96: the form asks no date, and the first tariff begins the day the client is made
+  it("puts the first tariff from today when no day comes", () => {
+    expect(subscriberCreateSchema.parse(form({ tariffValidFrom: undefined })).tariffValidFrom).toBe(today);
+  });
+
   it("takes no link on a change, but only when it is said so", () => {
     const change = { type: "B2C", name: "Клієнт", taxId: null, managerId: ID, graceDays: 0, discountKop: 0 };
     const whole = { ...change, note: null, version: 1 };

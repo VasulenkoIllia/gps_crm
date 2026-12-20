@@ -63,6 +63,36 @@ describe("objectCreateSchema", () => {
     expect(objectCreateSchema.safeParse({ ...form, installedOn: earlier }).success).toBe(false);
   });
 
+  // D96: the form asks one date, the one of the status, and the other two follow it
+  it("takes the day of the status for a connection and a tracker left out", () => {
+    const withoutDates = { ...form, connectedOn: undefined, installedOn: undefined };
+    const since = addDays(TODAY, -30);
+    const parsed = objectCreateSchema.parse({ ...withoutDates, statusFrom: since });
+    expect([parsed.connectedOn, parsed.installedOn]).toEqual([since, since]);
+    const connected = addDays(TODAY, -40);
+    const withConnection = objectCreateSchema.parse({ ...withoutDates, statusFrom: since, connectedOn: connected });
+    expect([withConnection.connectedOn, withConnection.installedOn]).toEqual([connected, connected]);
+    expect(objectCreateSchema.parse({ ...form, connectedOn: null, installedOn: null }).installedOn).toBe(TODAY);
+  });
+
+  it("measures a tracker against the day of the status when the connection is left out", () => {
+    const earlier = addDays(TODAY, -1);
+    const input = { ...form, connectedOn: undefined, installedOn: earlier };
+    const { success, error } = objectCreateSchema.safeParse(input);
+    expect(success).toBe(false);
+    expect(error?.issues[0]?.path).toEqual(["installedOn"]);
+    expect(error?.issues[0]?.message).toBe("Дата встановлення раніше дати «Активний з»");
+  });
+
+  it("wants the connection of an object made suspended, repaired or disconnected", () => {
+    const withoutConnection = { ...form, connectedOn: undefined, status: "suspended" };
+    const { success, error } = objectCreateSchema.safeParse(withoutConnection);
+    expect(success).toBe(false);
+    expect(error?.issues.map((issue) => issue.path)).toEqual([["connectedOn"]]);
+    const connected = { ...withoutConnection, connectedOn: addDays(TODAY, -10), installedOn: undefined };
+    expect(objectCreateSchema.parse(connected).installedOn).toBe(addDays(TODAY, -10));
+  });
+
   it("refuses a date ahead for a status, and allows any day ahead for an own tariff", () => {
     const next = firstOfNextMonth(TODAY);
     expect(objectCreateSchema.safeParse({ ...form, statusFrom: next }).success).toBe(false);

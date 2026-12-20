@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { firstContactSchema, optionalCrmUrlSchema } from "./contacts.ts";
-import { businessDateSchema } from "./dates.ts";
+import { businessDateSchema, todayKyiv } from "./dates.ts";
 import { CODE_SORT_FORMAT, SUBSCRIBER_TYPE_KEYS, subscriberCodeSchema, type SubscriberType } from "./id-series.ts";
 import { listCursorSchema, decodeListCursor } from "./list-cursor.ts";
 import { MONEY_MAX_KOP, parseMoneyToKop } from "./money.ts";
@@ -136,8 +136,9 @@ export const subscriberCreateSchema = z
     note: noteTextSchema.nullish().transform(emptyToNull),
     programId: z.uuid(PROGRAM_TEXT),
     tariffId: z.uuid(TARIFF_REQUIRED),
-    // К7 (D93): the first tariff may begin on any day ahead; a change of it keeps the rule of П25
-    tariffValidFrom: businessDateSchema,
+    // D96: the form asks no date, and the first tariff begins the day the client is made. Any day sent still goes, as
+    // in К7 of D93: a script or a transfer of data may know when the tariff began.
+    tariffValidFrom: businessDateSchema.default(() => todayKyiv()),
     contact: firstContactSchema,
     payer: firstPayerSchema,
   })
