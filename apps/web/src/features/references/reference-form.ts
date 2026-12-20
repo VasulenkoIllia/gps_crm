@@ -16,9 +16,14 @@ export function defaultValidFrom(): string {
   return firstOfNextMonth(todayKyiv());
 }
 
-// The rule of the field has seen the text by now, so kopecks are there: 0 would be refused by the API all the same
+// The rule of the field has seen the text by now. Were it ever skipped, a fallback of 0 would save a free price (Д1 of
+// D96): NaN goes as null in JSON instead, and the API answers with the error of the field
+export function kopOfField(amount: string): number {
+  return parseMoneyToKop(amount) ?? Number.NaN;
+}
+
 export function toDatedPrice(amount: string, validFrom: string): DatedPrice {
-  return { amountKop: parseMoneyToKop(amount) ?? 0, validFrom };
+  return { amountKop: kopOfField(amount), validFrom };
 }
 
 // What the form cannot put under a field of its own stands on top of it, or it would not show at all

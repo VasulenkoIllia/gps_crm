@@ -22,6 +22,8 @@ const NEW_TARIFF = "Тариф 1 2027";
 // D88: each of the two names the other under its name
 const NEW_VERSION_ROW = new RegExp(`${NEW_TARIFF} нова версія тарифу ${TARIFF}`);
 const OLD_VERSION_ROW = new RegExp(`${TARIFF} є нова версія: ${NEW_TARIFF}`);
+const FREE_SERVER = "Сервер безкоштовної програми";
+const FREE_TARIFF = "Безкоштовний";
 const ADDON = "Послуга 1";
 const OPERATOR = "Оператор 1";
 const PAST_DATE = "01.01.2026";
@@ -144,6 +146,30 @@ test.describe.serial("the references", () => {
     await page.getByRole("dialog").getByLabel("Ціна за період").fill("165,50");
     await save(page);
     await expect(page.getByRole("row", { name: new RegExp(TARIFF) })).toContainText("165,50 грн");
+  });
+
+  // Д1 of D96: a free program costs 0 for its server and a free tariff asks 0, with no 1 kopeck to get past the form.
+  // Both in PROGRAM, so its deactivation below takes them along.
+  test("a free program costs 0 and a free tariff asks 0", async ({ page }) => {
+    await openAddForm(page, "servers", "Додати сервер");
+    await pick(page, "Програма", PROGRAM);
+    await page.getByRole("dialog").getByLabel("Назва").fill(FREE_SERVER);
+    await page.getByRole("dialog").getByLabel("Собівартість ліцензії за 1 об'єкт").fill("0");
+    await save(page);
+    await expect(page.getByRole("row", { name: new RegExp(FREE_SERVER) })).toContainText("0,00 грн");
+
+    await openAddForm(page, "tariffs", "Додати тариф");
+    const form = page.getByRole("dialog");
+    await pick(page, "Програма", PROGRAM);
+    await pick(page, "Сервер", FREE_SERVER);
+    await form.getByLabel("Назва").fill(FREE_TARIFF);
+    await form.getByLabel("Ціна за період").fill("abc");
+    await pressInForm(page, "Зберегти");
+    await expect(form.getByText("Вкажіть суму в гривнях, наприклад 150 або 150,50")).toBeVisible();
+    await form.getByLabel("Ціна за період").fill("0");
+    await save(page);
+    // Not a tail of 10,00 or 150,00: the sum stands after the period, with no digit before it
+    await expect(page.getByRole("row", { name: new RegExp(FREE_TARIFF) })).toContainText(/(^|[^\d,])0,00 грн/);
   });
 
   test("the series of ID of a program are set on their own screen, and a type moves over with a warning", async ({

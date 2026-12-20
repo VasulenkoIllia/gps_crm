@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, moneyTextSchema, moneyToText, parseMoneyToKop } from "./money.ts";
+import {
+  AMOUNT_TEXT,
+  amountKopSchema,
+  formatMoney,
+  MONEY_MAX_KOP,
+  moneyTextSchema,
+  moneyToText,
+  parseMoneyToKop,
+} from "./money.ts";
 
 describe("money", () => {
   it("shows kopecks as the system's one format", () => {
@@ -28,11 +36,21 @@ describe("money", () => {
     }
   });
 
-  it("refuses a price of zero or above the limit in the form too", () => {
-    expect(moneyTextSchema.safeParse("0").success).toBe(false);
-    expect(moneyTextSchema.safeParse("0,00").success).toBe(false);
+  // Д1 of D96: a free program and a free tariff are 0, not 1 kopeck put there to get past the form
+  it("takes 0 as a sum, and refuses no sum or one above the limit in the form too", () => {
+    expect(moneyTextSchema.safeParse("0").success).toBe(true);
+    expect(moneyTextSchema.safeParse("0,00").success).toBe(true);
     expect(moneyTextSchema.safeParse("0,01").success).toBe(true);
     expect(moneyTextSchema.safeParse("99999999").success).toBe(true);
+    expect(moneyTextSchema.safeParse("").error?.issues[0]?.message).toBe(AMOUNT_TEXT);
+    expect(moneyTextSchema.safeParse("-1").success).toBe(false);
     expect(moneyTextSchema.safeParse(undefined).success).toBe(false);
+  });
+
+  it("takes 0 kopecks and refuses a negative sum on the way to the API", () => {
+    expect(amountKopSchema.safeParse(0).success).toBe(true);
+    expect(amountKopSchema.safeParse(-1).error?.issues[0]?.message).toBe(AMOUNT_TEXT);
+    expect(amountKopSchema.safeParse(MONEY_MAX_KOP).success).toBe(true);
+    expect(amountKopSchema.safeParse(MONEY_MAX_KOP + 1).success).toBe(false);
   });
 });

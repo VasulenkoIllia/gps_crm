@@ -123,11 +123,17 @@ describe("tariffs", () => {
     });
   });
 
-  it("wants a price above zero", async () => {
-    const refused = await client.post("/tariffs", { ...place, name: "Тариф 1", billingModel: "month", priceKop: 0 });
+  // Д1 of D96: a free tariff costs 0, not 1 kopeck put there to get past the form
+  it("takes a free tariff at 0 and refuses a price below it", async () => {
+    const free = await client.post("/tariffs", { ...place, name: "Free 3 місяці", billingModel: "month", priceKop: 0 });
+    const refused = await client.post("/tariffs", { ...place, name: "Тариф 1", billingModel: "month", priceKop: -1 });
 
+    expect(free.statusCode, free.body).toBe(201);
+    expect((await byName("Free 3 місяці"))?.priceKop).toBe(0);
     expect(refused.statusCode).toBe(400);
-    expect(refused.json()).toMatchObject({ fieldErrors: { priceKop: "Вкажіть ціну більше нуля" } });
+    expect(refused.json()).toMatchObject({
+      fieldErrors: { priceKop: "Вкажіть суму в гривнях, наприклад 150 або 150,50" },
+    });
   });
 
   it("lets a price be corrected while nobody has chosen the tariff", async () => {

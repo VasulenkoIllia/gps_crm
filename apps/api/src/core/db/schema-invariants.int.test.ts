@@ -385,13 +385,14 @@ describe("schema invariants", () => {
       await expect(moved).rejects.toThrow(/tariffs_server_id_program_id_fkey|Foreign key/);
     });
 
-    it("keeps every sum above zero and inside what the API can carry", async () => {
+    // Д1 of D96: 0 is a sum (a free program, a free tariff), a negative one is not
+    it("keeps every sum from zero and inside what the API can carry", async () => {
       const { program, tariff } = await createServer();
       const addon = await db.addon.create({ data: { name: "Послуга", nameNorm: `${NAME_PREFIX} послуга` } });
       const addonPrice = { addonId: addon.id, validFrom: new Date("2026-01-01") };
       const cost = { subjectType: "addon", subjectId: addon.id, validFrom: new Date("2026-01-01") } as const;
 
-      for (const kop of [0n, BigInt(MONEY_MAX_KOP) + 1n]) {
+      for (const kop of [-1n, BigInt(MONEY_MAX_KOP) + 1n]) {
         await expect(db.tariff.create({ data: { ...tariff, programId: program.id, priceKop: kop } })).rejects.toThrow(
           /tariffs_price_kop_range/,
         );
@@ -408,6 +409,12 @@ describe("schema invariants", () => {
         data: { ...addonPrice, validFrom: PLANNED_DATE, priceKop: BigInt(MONEY_MAX_KOP) },
       });
       await db.addonPrice.delete({ where: { id: largest.id } });
+      const free = await db.tariff.create({ data: { ...tariff, programId: program.id, priceKop: 0n } });
+      const freePrice = await db.addonPrice.create({ data: { ...addonPrice, validFrom: PLANNED_DATE, priceKop: 0n } });
+      const freeCost = await db.costPrice.create({ data: { ...cost, validFrom: PLANNED_DATE, costKop: 0n } });
+      expect([free.priceKop, freePrice.priceKop, freeCost.costKop]).toEqual([0n, 0n, 0n]);
+      await db.addonPrice.delete({ where: { id: freePrice.id } });
+      await db.costPrice.delete({ where: { id: freeCost.id } });
     });
 
     // D87: a planned price may go, one in force stays, even for the owner of the tables

@@ -2,7 +2,6 @@ import {
   BILLING_MODELS,
   moneyTextSchema,
   moneyToText,
-  parseMoneyToKop,
   PROGRAM_REQUIRED,
   referenceNameSchema,
   SERVER_REQUIRED,
@@ -13,7 +12,7 @@ import { Form, Input, Radio } from "antd";
 import { useMemo } from "react";
 import { DictSelect, FactList, FormModal, Money, MoneyInput, zodRule } from "../../ui";
 import type { RowFormProps } from "./ReferenceTab";
-import { useReferenceSave } from "./reference-form";
+import { kopOfField, useReferenceSave } from "./reference-form";
 import { REFERENCE_TEXTS } from "./reference-texts";
 import { createReference, createTariffVersion, updateReference, useReferenceOptions } from "./references.api";
 
@@ -51,7 +50,7 @@ export function TariffForm({ row, open, onClose }: RowFormProps<Tariff>) {
       title={row ? `Змінити: ${row.name}` : REFERENCE_TEXTS.tariffs.add}
       open={open}
       onSubmit={({ price, ...values }, isAddingAnother) => {
-        const input = { ...values, priceKop: parseMoneyToKop(price) ?? 0 };
+        const input = { ...values, priceKop: kopOfField(price) };
         save.submit(row ? { ...input, version: row.version } : input, isAddingAnother);
       }}
     >
@@ -125,8 +124,7 @@ interface TariffVersionModalProps {
 export function TariffVersionModal({ source, onClose }: TariffVersionModalProps) {
   const [form] = Form.useForm<VersionValues>();
   const save = useReferenceSave(
-    ({ name, price }: VersionValues) =>
-      createTariffVersion(source?.id ?? "", { name, priceKop: parseMoneyToKop(price) ?? 0 }),
+    ({ name, price }: VersionValues) => createTariffVersion(source?.id ?? "", { name, priceKop: kopOfField(price) }),
     { form, renamed: ANSWER_FIELDS, onDone: onClose },
   );
 

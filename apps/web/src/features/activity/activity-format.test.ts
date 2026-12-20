@@ -18,6 +18,8 @@ describe("formatActivityValue", () => {
   it.each([
     ["priceKop", 16_000, "160,00 грн"],
     ["costKop", 1_250, "12,50 грн"],
+    // Д1 of D96: a free program costs 0, and 0 is a sum, not an empty value
+    ["costKop", 0, "0,00 грн"],
     ["validFrom", "2027-03-01", "01.03.2027"],
     ["billingModel", "year", "Рік"],
     ["kind", "tariff", "Тариф"],

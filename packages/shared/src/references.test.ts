@@ -53,13 +53,16 @@ describe("reference contracts", () => {
     expect(serverCreateSchema.safeParse({ ...server, url: "javascript:alert(1)" }).success).toBe(false);
   });
 
-  it("wants a price above zero, in whole kopecks", () => {
+  // Д1 of D96: a free tariff is 0, a cost of a free program too
+  it("takes a price from 0, in whole kopecks", () => {
     const tariff = { programId: PROGRAM_ID, serverId: SERVER_ID, name: "Тариф 1", billingModel: "month" };
-    expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: 1 }).success).toBe(true);
-    expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: 0 }).error?.issues[0]?.message).toBe(
-      "Вкажіть ціну більше нуля",
+    expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: 0 }).success).toBe(true);
+    expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: -1 }).error?.issues[0]?.message).toBe(
+      "Вкажіть суму в гривнях, наприклад 150 або 150,50",
     );
     expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: 10.5 }).success).toBe(false);
+    const server = { programId: PROGRAM_ID, name: "Сервер 1", firstCost: { amountKop: 0, validFrom: "2026-12-20" } };
+    expect(serverCreateSchema.parse(server).firstCost?.amountKop).toBe(0);
   });
 
   it("wants at least one program for an addon", () => {
