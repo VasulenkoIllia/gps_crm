@@ -52,6 +52,9 @@
   "overrides": {
     "@prisma/config": {
       "effect": "3.22.4"
+    },
+    "exceljs": {
+      "unzipper": "0.12.5"
     }
   }
 }
