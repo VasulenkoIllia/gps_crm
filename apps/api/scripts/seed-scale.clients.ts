@@ -7,6 +7,9 @@ const MANAGERS = 16;
 const TARIFFS = 60;
 const CHUNK = 100_000;
 
+// The tariff a client takes: a ref of a tariff and a server, so its objects stand on that server (D96, Д6)
+export const clientTariffRef = (n: string) => `1 + (${n} * 7) % ${TARIFFS}`;
+
 // A client of every fortieth number past the multi-object fifth is in the archive: it has one object, so a client in
 // the archive never holds a working one (subscribers.md П19)
 export const archivedClient = (n: string, plan: Plan) => `(${n} % 40 = 0 AND ${n} > ${plan.multiObjectClients})`;
@@ -67,17 +70,24 @@ const references: Step = {
          JOIN seed.ref p ON p.kind = 'program' AND p.n = (s.n + 1) / 2`),
     sql(`INSERT INTO monitoring_servers (id, program_id, name, name_norm)
          SELECT id, parent_id, 'Сервер ' || n, 'сервер ' || n FROM seed.ref WHERE kind = 'server'`),
-    // Ten per server: five names, each by the month and by the year (D54)
-    sql(`INSERT INTO seed.ref (kind, n, id, parent_id, server_id)
-         SELECT 'tariff', (s.n - 1) * 10 + k, uuidv7(), s.parent_id, s.id
-         FROM seed.ref s CROSS JOIN generate_series(1, 10) k WHERE s.kind = 'server'`),
-    sql(`INSERT INTO tariffs (id, program_id, server_id, name, name_norm, billing_model, price_kop)
-         SELECT id, parent_id, server_id,
+    // Ten per program: five names, each by the month and by the year (D54); a tariff holds no server (D96, Д6)
+    sql(`INSERT INTO seed.ref (kind, n, id, parent_id)
+         SELECT 'program_tariff', (p.n - 1) * 10 + k, uuidv7(), p.id
+         FROM seed.ref p CROSS JOIN generate_series(1, 10) k WHERE p.kind = 'program'`),
+    sql(`INSERT INTO tariffs (id, program_id, name, name_norm, billing_model, price_kop)
+         SELECT id, parent_id,
            'Тариф ' || (ARRAY['Базовий', 'Стандарт', 'Плюс', 'Флот', 'Преміум'])[((n - 1) % 10) / 2 + 1],
            'тариф ' || (ARRAY['базовий', 'стандарт', 'плюс', 'флот', 'преміум'])[((n - 1) % 10) / 2 + 1],
            (CASE WHEN n % 2 = 1 THEN 'month' ELSE 'year' END)::billing_model,
            (15000 + 2500 * (((n - 1) % 10) / 2)) * (CASE WHEN n % 2 = 1 THEN 1 ELSE 11 END)
-         FROM seed.ref WHERE kind = 'tariff'`),
+         FROM seed.ref WHERE kind = 'program_tariff'`),
+    // Each tariff once per server of its program: a client takes one of these, and its objects stand on that server
+    sql(`INSERT INTO seed.ref (kind, n, id, parent_id, server_id)
+         SELECT 'tariff', (s.n - 1) * 10 + k, t.id, s.parent_id, s.id
+         FROM seed.ref s CROSS JOIN generate_series(1, 10) k
+         JOIN seed.ref p ON p.kind = 'program' AND p.id = s.parent_id
+         JOIN seed.ref t ON t.kind = 'program_tariff' AND t.n = (p.n - 1) * 10 + k
+         WHERE s.kind = 'server'`),
     ...namedReference("addon", "addons", 4, "Послуга", false),
     sql(`INSERT INTO addon_prices (addon_id, price_kop, valid_from)
          SELECT id, 5000 * n, DATE '2024-01-01' FROM seed.ref WHERE kind = 'addon'`),
@@ -211,7 +221,7 @@ const subscribers: Step = {
              c.batch_id
            FROM seed.client c
            JOIN seed.ref m ON m.kind = 'user' AND m.n = 1 + c.n % ${MANAGERS}
-           JOIN seed.ref t ON t.kind = 'tariff' AND t.n = 1 + (c.n * 7) % ${TARIFFS}
+           JOIN seed.ref t ON t.kind = 'tariff' AND t.n = ${clientTariffRef("c.n")}
            JOIN seed.ref p ON p.kind = 'program' AND p.id = t.parent_id
            JOIN seed.ref a ON a.kind = 'user' AND a.n = 1
            WHERE c.n BETWEEN ${from} AND ${to}

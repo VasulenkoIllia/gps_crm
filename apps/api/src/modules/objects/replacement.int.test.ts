@@ -179,6 +179,31 @@ describe("equipment on an object, the archive and the delete", () => {
       ]);
     });
 
+    // О7 (D96): the card of an object opens the form of its tracker, which sends the whole record back
+    it("shows a model put right on the tracker of an object in its card, its history and the journal", async () => {
+      const wrong = await client.create("/tracker-models", { name: "Модель з помилкою" });
+      const right = await client.create("/tracker-models", { name: "Модель правильна" });
+      const id = await client.createObject({ device: { imei: nextImei(), modelId: wrong } });
+      const deviceId = (await client.objectCard(id)).device?.id ?? "";
+      const { imei, ownership, status, note, version } = await deviceCard(deviceId);
+
+      const response = await client.call("PATCH", `/devices/${deviceId}`, {
+        imei,
+        modelId: right,
+        ownership,
+        status,
+        note,
+        version,
+      });
+
+      expect(response.statusCode).toBe(204);
+      expect((await client.objectCard(id)).device).toMatchObject({ id: deviceId, modelName: "Модель правильна" });
+      expect((await client.history(id)).devices).toMatchObject([{ imei, modelName: "Модель правильна" }]);
+      expect(await client.journal("device.updated")).toMatchObject([
+        { entityId: deviceId, changes: [{ field: "model", before: "Модель з помилкою", after: "Модель правильна" }] },
+      ]);
+    });
+
     it("lets the old SIM go when a new one is chosen", async () => {
       const oldSim = await registerSim();
       const id = await client.createObject({ sim: { simId: oldSim } });

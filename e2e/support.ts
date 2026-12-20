@@ -188,7 +188,13 @@ export async function rowAction(page: Page, rowName: string, action: string): Pr
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
-// The head of a card: two buttons, the rest under «Ще» (CardActions)
+// The head of a card (CardActions, D96 М1): every change under «Змінити»
+export async function cardChange(page: Page, cardName: string, item: string): Promise<void> {
+  await page.getByRole("button", { name: `Змінити: ${cardName}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+// ...and the record itself under «Ще»: archive, restore, delete
 export async function cardAction(page: Page, cardName: string, action: string): Promise<void> {
   await page.getByRole("button", { name: `Ще: ${cardName}`, exact: true }).click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();
@@ -198,7 +204,6 @@ export interface NewClient {
   name: string;
   program: string;
   tariff: RegExp;
-  validFrom?: string;
   type?: string;
   taxId?: string;
   // К1 of D93: the ID of an old client, typed over the one of the series
@@ -217,7 +222,6 @@ const NEW_CLIENT_LABELS = [
   "Тариф",
   "Знижка",
   "Відстрочка оплати, днів",
-  "Діє з",
   "Посилання на CRM",
   "Примітка",
   "ПІБ",
@@ -260,7 +264,6 @@ export async function createClient(page: Page, client: NewClient): Promise<strin
   await expect(code).toHaveValue(/^[A-Z]{0,3}\d{4,}$/);
   if (client.code) await code.fill(client.code);
   await pick(page, "Тариф", client.tariff);
-  if (client.validFrom) await typeDate(page, "Діє з", client.validFrom);
   if (type === PERSON) await expect(form.getByLabel("ПІБ", { exact: true })).toHaveValue(client.name);
   else await form.getByLabel("ПІБ", { exact: true }).fill("Контактна Особа");
   await form.getByLabel("Телефон").fill(client.phone ?? DEFAULT_PHONE);

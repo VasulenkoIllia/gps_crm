@@ -127,16 +127,11 @@ describe("contacts", () => {
     expect((await find(id)).crmUrl).toBeNull();
   });
 
-  it("wants the identifier of the channel", async () => {
-    const response = await client.call("POST", `/subscribers/${subscriberId}/contacts`, {
-      ...CONTACT_FORM,
-      channels: ["telegram"],
-    });
+  // D96, К15: many clients have no chat in the CRM and get their notices through E-Chat
+  it("keeps a Telegram channel with no chat", async () => {
+    const id = await add({ channels: ["telegram"], viberChatId: null });
 
-    expect(response.statusCode).toBe(400);
-    expect(response.json()).toMatchObject({
-      fieldErrors: { telegramChatId: "Для каналу Telegram потрібен Chat ID з CRM" },
-    });
+    expect(await find(id)).toMatchObject({ channels: ["telegram"], telegramChatId: null, viberChatId: null });
   });
 
   it("keeps a Bitrix24 open line code as the Telegram chat", async () => {
@@ -146,7 +141,7 @@ describe("contacts", () => {
     expect(await find(id)).toMatchObject({ channels: ["telegram"], telegramChatId });
   });
 
-  // D93, К10: several channels at once, each with its identifier, and the journal reads them as text
+  // D93, К10: several channels at once, and the journal reads them as text
   it("keeps several channels and writes a change of them as text", async () => {
     const id = await add({ channels: ["viber", "telegram"], telegramChatId: "12345" });
     expect(await find(id)).toMatchObject({ channels: ["telegram", "viber"] });
@@ -168,7 +163,7 @@ describe("contacts", () => {
     );
   });
 
-  it("wants one channel at least, and the identifier of each", async () => {
+  it("wants one channel at least, and the address of Email", async () => {
     const none = await client.call("POST", `/subscribers/${subscriberId}/contacts`, { ...CONTACT_FORM, channels: [] });
     const two = await client.call("POST", `/subscribers/${subscriberId}/contacts`, {
       ...CONTACT_FORM,
@@ -179,18 +174,19 @@ describe("contacts", () => {
     expect(two.json()).toMatchObject({ fieldErrors: { email: "Для каналу Email вкажіть адресу" } });
   });
 
-  it("wants the identifier of a channel added on a change", async () => {
+  it("takes a channel added on a change with no chat, and wants the address of an added Email", async () => {
     const id = await add();
-    const response = await client.call(
+    const telegram = await client.call(
       "PATCH",
       `/contacts/${id}`,
       updateForm(await find(id), { channels: ["viber", "telegram"] }),
     );
+    expect(telegram.statusCode).toBe(204);
+    expect(await find(id)).toMatchObject({ channels: ["telegram", "viber"], telegramChatId: null });
 
-    expect(response.statusCode).toBe(400);
-    expect(response.json()).toMatchObject({
-      fieldErrors: { telegramChatId: "Для каналу Telegram потрібен Chat ID з CRM" },
-    });
+    const email = await client.call("PATCH", `/contacts/${id}`, updateForm(await find(id), { channels: ["email"] }));
+    expect(email.statusCode).toBe(400);
+    expect(email.json()).toMatchObject({ fieldErrors: { email: "Для каналу Email вкажіть адресу" } });
   });
 
   // D36: a contact of the transfer of data may come with no channel; the first one chosen reads as new in the journal

@@ -3,7 +3,10 @@ import { ACTIVITY_ENTITY_TYPES } from "./activity.ts";
 import {
   addonCreateSchema,
   currentPrice,
+  hasProgramFilter,
   nextPrice,
+  programReferenceListQuerySchema,
+  referenceListQuerySchema,
   REFERENCE_ENTITY_TYPES,
   REFERENCE_KINDS,
   serverCreateSchema,
@@ -20,6 +23,16 @@ const HISTORY = [
   { id: "2", amountKop: 10_000, validFrom: "2026-11-01" },
   { id: "3", amountKop: 20_000, validFrom: "2027-01-01" },
 ];
+
+describe("the list query", () => {
+  // D96, Д3: the rows of servers and tariffs belong to one program, the rest have none to filter by
+  it("takes a program for servers and tariffs alone", () => {
+    expect(REFERENCE_KINDS.filter(hasProgramFilter)).toEqual(["servers", "tariffs"]);
+    expect(programReferenceListQuerySchema.parse({ programId: PROGRAM_ID })).toMatchObject({ programId: PROGRAM_ID });
+    expect(programReferenceListQuerySchema.safeParse({ programId: "abc" }).success).toBe(false);
+    expect(referenceListQuerySchema.safeParse({ programId: PROGRAM_ID }).success).toBe(false);
+  });
+});
 
 describe("reference contracts", () => {
   it("names every kind in the journal", () => {
@@ -53,13 +66,23 @@ describe("reference contracts", () => {
     expect(serverCreateSchema.safeParse({ ...server, url: "javascript:alert(1)" }).success).toBe(false);
   });
 
-  it("wants a price above zero, in whole kopecks", () => {
-    const tariff = { programId: PROGRAM_ID, serverId: SERVER_ID, name: "Тариф 1", billingModel: "month" };
-    expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: 1 }).success).toBe(true);
-    expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: 0 }).error?.issues[0]?.message).toBe(
-      "Вкажіть ціну більше нуля",
+  // D96, Д6: a tariff belongs to its program, the server is the object's
+  it("takes a tariff without a server, and refuses one with it", () => {
+    const tariff = { programId: PROGRAM_ID, name: "Тариф 1", billingModel: "month", priceKop: 10_000 };
+    expect(tariffCreateSchema.safeParse(tariff).success).toBe(true);
+    expect(tariffCreateSchema.safeParse({ ...tariff, serverId: SERVER_ID }).success).toBe(false);
+  });
+
+  // Д1 of D96: a free tariff is 0, a cost of a free program too
+  it("takes a price from 0, in whole kopecks", () => {
+    const tariff = { programId: PROGRAM_ID, name: "Тариф 1", billingModel: "month" };
+    expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: 0 }).success).toBe(true);
+    expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: -1 }).error?.issues[0]?.message).toBe(
+      "Вкажіть суму в гривнях, наприклад 150 або 150,50",
     );
     expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: 10.5 }).success).toBe(false);
+    const server = { programId: PROGRAM_ID, name: "Сервер 1", firstCost: { amountKop: 0, validFrom: "2026-12-20" } };
+    expect(serverCreateSchema.parse(server).firstCost?.amountKop).toBe(0);
   });
 
   it("wants at least one program for an addon", () => {

@@ -7,8 +7,8 @@ import { TariffForm, TariffVersionModal } from "./TariffForms";
 type TariffAction = "edit" | "version";
 
 const COLUMNS: DataTableColumn<Tariff>[] = [
+  // D96, Д6: a tariff holds for every server of its program; the server is in the object
   { title: "Програма", dataIndex: "programName" },
-  { title: "Сервер", dataIndex: "serverName" },
   {
     title: "Назва",
     key: "name",

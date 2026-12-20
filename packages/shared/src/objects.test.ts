@@ -5,10 +5,12 @@ import {
   objectListQuerySchema,
   nextObjectStatuses,
   objectCreateSchema,
+  objectServerChangeSchema,
   objectStatusChangeSchema,
   objectTariffOn,
   objectTermsChangeSchema,
   replaceDeviceSchema,
+  replaceSimSchema,
   workBeforeTrackerText,
 } from "./objects.ts";
 
@@ -25,11 +27,34 @@ const form = {
   installedOn: TODAY,
   sim: { iccid: "8938012345678901234" },
   payerId: SOME_ID,
+  serverId: SOME_ID,
 };
 
 describe("objectCreateSchema", () => {
   it("takes the fields the client marked as required", () => {
     expect(objectCreateSchema.safeParse(form).success).toBe(true);
+  });
+
+  // D96, Д6: the server is the object's, not the tariff's
+  it("wants a server", () => {
+    const { error } = objectCreateSchema.safeParse({ ...form, serverId: "" });
+    expect(error?.issues.map(({ path, message }) => [path, message])).toEqual([[["serverId"], "Оберіть сервер"]]);
+  });
+
+  // О6 of D96: a SIM of the client's own, with its number at most, instead of one of ours
+  it("takes a SIM of the client in place of ours, never both and never none", () => {
+    const withoutSim = { ...form, sim: undefined };
+    expect(objectCreateSchema.parse({ ...withoutSim, clientSim: {} }).clientSim).toEqual({ msisdn: null });
+    expect(objectCreateSchema.parse({ ...withoutSim, clientSim: { msisdn: "" } }).clientSim).toEqual({ msisdn: null });
+    const numbered = objectCreateSchema.parse({ ...withoutSim, clientSim: { msisdn: "067 123 45 67" } });
+    expect(numbered.clientSim).toEqual({ msisdn: "+380671234567" });
+    expect(objectCreateSchema.safeParse({ ...withoutSim, clientSim: { msisdn: "12345" } }).success).toBe(false);
+    for (const input of [withoutSim, { ...form, clientSim: {} }]) {
+      const { error } = objectCreateSchema.safeParse(input);
+      expect(error?.issues.map(({ path, message }) => [path, message])).toEqual([
+        [["sim"], "Оберіть SIM-картку: нашу або SIM клієнта"],
+      ]);
+    }
   });
 
   it("takes an object without a name, and spaces as no name (О2)", () => {
@@ -61,6 +86,36 @@ describe("objectCreateSchema", () => {
     const earlier = addDays(TODAY, -1);
     expect(objectCreateSchema.safeParse({ ...form, statusFrom: earlier }).success).toBe(false);
     expect(objectCreateSchema.safeParse({ ...form, installedOn: earlier }).success).toBe(false);
+  });
+
+  // D96: the form asks one date, the one of the status, and the other two follow it
+  it("takes the day of the status for a connection and a tracker left out", () => {
+    const withoutDates = { ...form, connectedOn: undefined, installedOn: undefined };
+    const since = addDays(TODAY, -30);
+    const parsed = objectCreateSchema.parse({ ...withoutDates, statusFrom: since });
+    expect([parsed.connectedOn, parsed.installedOn]).toEqual([since, since]);
+    const connected = addDays(TODAY, -40);
+    const withConnection = objectCreateSchema.parse({ ...withoutDates, statusFrom: since, connectedOn: connected });
+    expect([withConnection.connectedOn, withConnection.installedOn]).toEqual([connected, connected]);
+    expect(objectCreateSchema.parse({ ...form, connectedOn: null, installedOn: null }).installedOn).toBe(TODAY);
+  });
+
+  it("measures a tracker against the day of the status when the connection is left out", () => {
+    const earlier = addDays(TODAY, -1);
+    const input = { ...form, connectedOn: undefined, installedOn: earlier };
+    const { success, error } = objectCreateSchema.safeParse(input);
+    expect(success).toBe(false);
+    expect(error?.issues[0]?.path).toEqual(["installedOn"]);
+    expect(error?.issues[0]?.message).toBe("Дата встановлення раніше дати «Активний з»");
+  });
+
+  it("wants the connection of an object made suspended, repaired or disconnected", () => {
+    const withoutConnection = { ...form, connectedOn: undefined, status: "suspended" };
+    const { success, error } = objectCreateSchema.safeParse(withoutConnection);
+    expect(success).toBe(false);
+    expect(error?.issues.map((issue) => issue.path)).toEqual([["connectedOn"]]);
+    const connected = { ...withoutConnection, connectedOn: addDays(TODAY, -10), installedOn: undefined };
+    expect(objectCreateSchema.parse(connected).installedOn).toBe(addDays(TODAY, -10));
   });
 
   it("refuses a date ahead for a status, and allows any day ahead for an own tariff", () => {
@@ -119,6 +174,19 @@ describe("objectTermsChangeSchema", () => {
   });
 });
 
+describe("objectServerChangeSchema", () => {
+  it("takes a server and nothing else", () => {
+    expect(objectServerChangeSchema.safeParse({ serverId: SOME_ID }).success).toBe(true);
+    expect(objectServerChangeSchema.safeParse({}).success).toBe(false);
+    expect(objectServerChangeSchema.safeParse({ serverId: SOME_ID, validFrom: TODAY }).success).toBe(false);
+  });
+
+  it("is named with a tariff of another program", () => {
+    const change = { validFrom: TODAY, ownTariff: { programId: SOME_ID, tariffId: SOME_ID }, serverId: SOME_ID };
+    expect(objectTermsChangeSchema.safeParse(change).success).toBe(true);
+  });
+});
+
 describe("replaceDeviceSchema", () => {
   const change = { device: { deviceId: SOME_ID }, installedOn: TODAY };
 
@@ -128,6 +196,25 @@ describe("replaceDeviceSchema", () => {
     const sim = { simId: SOME_ID };
     expect(replaceDeviceSchema.safeParse({ ...change, moveSim: false, sim }).success).toBe(true);
     expect(replaceDeviceSchema.safeParse({ ...change, moveSim: true, sim }).success).toBe(false);
+  });
+
+  it("takes a SIM of the client as the one chosen (О6)", () => {
+    const clientSim = { msisdn: "+380671234567" };
+    expect(replaceDeviceSchema.safeParse({ ...change, moveSim: false, clientSim }).success).toBe(true);
+    expect(replaceDeviceSchema.safeParse({ ...change, moveSim: true, clientSim }).success).toBe(false);
+    const both = { ...change, moveSim: false, clientSim, sim: { simId: SOME_ID } };
+    expect(replaceDeviceSchema.safeParse(both).success).toBe(false);
+  });
+});
+
+describe("replaceSimSchema", () => {
+  const change = { installedOn: TODAY };
+
+  it("puts one of ours or one of the client in (О6)", () => {
+    expect(replaceSimSchema.safeParse({ ...change, sim: { simId: SOME_ID } }).success).toBe(true);
+    expect(replaceSimSchema.safeParse({ ...change, clientSim: {} }).success).toBe(true);
+    expect(replaceSimSchema.safeParse(change).success).toBe(false);
+    expect(replaceSimSchema.safeParse({ ...change, sim: { simId: SOME_ID }, clientSim: {} }).success).toBe(false);
   });
 });
 

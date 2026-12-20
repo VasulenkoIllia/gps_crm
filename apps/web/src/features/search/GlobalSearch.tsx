@@ -9,7 +9,7 @@ import { queryOf } from "../subscribers/subscribers.api";
 import { fetchSearch, SEARCH_KEY, sectionsOf, type SearchSection } from "./search.api";
 
 // The same words in the header and on the page of the search (manual test 05.11.2026)
-export const SEARCH_PLACEHOLDER = "ID, назва, телефон, IMEI, ICCID, SIM";
+export const SEARCH_PLACEHOLDER = "ID, назва, телефон, IMEI, ICCID, SN, SIM";
 const MIN_QUERY_LENGTH = 2;
 const ALL_RESULTS = "all";
 const STATE_LINE = "state";

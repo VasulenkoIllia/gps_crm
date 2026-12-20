@@ -146,7 +146,7 @@ function createClient(demo: Demo, refs: References, plan: ClientPlan, n: number,
           code,
           ...(seriesName ? { series: seriesName } : {}),
           manager: manager.fullName,
-          tariff: tariff.label,
+          tariff: tariff.name,
           validFrom: since,
         },
       },
@@ -254,7 +254,9 @@ function changeClientTariff(demo: Demo, refs: References, client: Client, key: s
     });
     for (const object of client.objects) {
       if (object.row.has_own_tariff !== true) {
-        Object.assign(object.row, { tariff_id: tariff.id, program_id: tariff.programId, server_id: tariff.serverId });
+        // D96, Д6: within its program an object keeps its server, as followClientTariff does
+        const server = object.row.program_id === tariff.programId ? {} : { server_id: tariff.serverId };
+        Object.assign(object.row, { tariff_id: tariff.id, program_id: tariff.programId, ...server });
       }
     }
     client.tariff = tariff;
@@ -264,7 +266,7 @@ function changeClientTariff(demo: Demo, refs: References, client: Client, key: s
       entityId: client.id,
       subscriberId: client.id,
       details: { label: client.plan.name, validFrom: from },
-      changes: { tariff: [before.label, tariff.label] },
+      changes: { tariff: [before.name, tariff.name] },
     };
     demo.journal.record(client.managerId, [event], moment);
   });

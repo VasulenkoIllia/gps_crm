@@ -4,7 +4,8 @@ const KOP_IN_UAH = 100;
 const KOP_DIGITS = 2;
 // 100 million hryvnias: far above any price here, and far inside a safe integer
 export const MONEY_MAX_KOP = 10_000_000_000;
-const PRICE_REQUIRED = "Вкажіть ціну більше нуля";
+// 0 is a real sum (Д1 of D96): a free program costs nothing, and a free tariff asks for nothing
+export const AMOUNT_TEXT = "Вкажіть суму в гривнях, наприклад 150 або 150,50";
 
 const MONEY_TEXT = /^\d{1,8}([.,]\d{1,2})?$/;
 const WHOLE_FORMAT = new Intl.NumberFormat("uk-UA");
@@ -31,12 +32,12 @@ export function parseMoneyToKop(text: string): number | null {
 }
 
 export const amountKopSchema = z
-  .number({ error: PRICE_REQUIRED })
-  .int(PRICE_REQUIRED)
-  .positive(PRICE_REQUIRED)
-  .max(MONEY_MAX_KOP, PRICE_REQUIRED);
+  .number({ error: AMOUNT_TEXT })
+  .int(AMOUNT_TEXT)
+  .min(0, AMOUNT_TEXT)
+  .max(MONEY_MAX_KOP, AMOUNT_TEXT);
 
 // The field of a form: it holds text, and the kopecks go to the API
-export const moneyTextSchema = z.string({ error: PRICE_REQUIRED }).refine((text) => {
+export const moneyTextSchema = z.string({ error: AMOUNT_TEXT }).refine((text) => {
   return amountKopSchema.safeParse(parseMoneyToKop(text)).success;
-}, PRICE_REQUIRED);
+}, AMOUNT_TEXT);

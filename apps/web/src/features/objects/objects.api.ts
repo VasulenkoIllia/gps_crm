@@ -78,7 +78,7 @@ export function deleteObject(id: string): Promise<void> {
 }
 
 type ObjectAction =
-  "status" | "terms" | "addons" | "replace-device" | "replace-sim" | "sensors" | "archive" | "restore";
+  "status" | "terms" | "server" | "addons" | "replace-device" | "replace-sim" | "sensors" | "archive" | "restore";
 
 export function objectAction(id: string, action: ObjectAction, input?: object): Promise<void> {
   return apiSend("POST", `/objects/${id}/${action}`, input);

@@ -23,6 +23,15 @@ describe("the form of a new object as a request", () => {
     });
   });
 
+  it("sends the SIM of the side chosen alone (О6)", () => {
+    const values = { sim: { iccid: "8938012345678901234" }, clientSim: { msisdn: "0671234567" } };
+    const client = toObjectInput({ ...values, simSource: "client" }, "c");
+    expect(client).toMatchObject({ clientSim: { msisdn: "0671234567" } });
+    expect(client).not.toHaveProperty("sim");
+    expect(client).not.toHaveProperty("simSource");
+    expect(toObjectInput({ ...values, simSource: "ours" }, "c")).not.toHaveProperty("clientSim");
+  });
+
   it("sends empty lists and no note rather than nothing", () => {
     expect(toObjectInput({ note: "" }, "c")).toMatchObject({ addons: [], sensors: [], note: null });
   });

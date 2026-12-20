@@ -11,7 +11,7 @@ import { AppError } from "../../core/errors.js";
 import { requireActive } from "../references/index.js";
 import * as repo from "./equipment.repository.js";
 import * as installed from "./installations.repository.js";
-import { assertModel, assertSimReferences, simConflict } from "./equipment.service.js";
+import { assertModel, assertNotClientSimNumber, assertSimReferences, simConflict } from "./equipment.service.js";
 
 const NOT_AVAILABLE = "Цей запис уже недоступний. Оберіть інший";
 const CONTRACTOR_TEXT = "Оберіть підрядника";
@@ -132,11 +132,18 @@ async function requireFreeSim(tx: DbOrTx, id: string, field: string): Promise<Ta
   return sim;
 }
 
-export async function takeSim(tx: DbOrTx, context: ActivityContext, choice: SimChoice): Promise<TakenSim> {
+// `objectId`: the object it goes on, whose own SIM of the client may have the number (О6 of D96) and leaves for it
+export async function takeSim(
+  tx: DbOrTx,
+  context: ActivityContext,
+  choice: SimChoice,
+  objectId?: string,
+): Promise<TakenSim> {
   const { simId, iccid, msisdn = null, operatorId = null, planId = null } = choice;
   if (simId) return requireFreeSim(tx, simId, "sim.simId");
   if (!iccid) throw refused("sim.iccid", NOT_AVAILABLE);
   await assertSimReferences(tx, { operatorId, planId }, "sim.");
+  await assertNotClientSimNumber(tx, msisdn, "sim.msisdn", objectId);
   const fields = { iccid, msisdn, operatorId, planId, note: null };
   const id = await repo.insertSim(tx, { ...fields, createdBy: actorIdOf(context) });
   if (id) {

@@ -1,11 +1,19 @@
 import { z } from "zod";
 import { firstContactSchema, optionalCrmUrlSchema } from "./contacts.ts";
-import { businessDateSchema } from "./dates.ts";
+import { businessDateSchema, todayKyiv } from "./dates.ts";
 import { CODE_SORT_FORMAT, SUBSCRIBER_TYPE_KEYS, subscriberCodeSchema, type SubscriberType } from "./id-series.ts";
 import { listCursorSchema, decodeListCursor } from "./list-cursor.ts";
 import { MONEY_MAX_KOP, parseMoneyToKop } from "./money.ts";
 import { firstPayerOf, firstPayerSchema, paymentProblems } from "./payers.ts";
-import { BILLING_MODELS, emptyToNull, noteTextSchema, pageOf, versionField, type BillingModel } from "./references.ts";
+import {
+  BILLING_MODELS,
+  emptyToNull,
+  noteTextSchema,
+  pageOf,
+  serverIdSchema,
+  versionField,
+  type BillingModel,
+} from "./references.ts";
 import { taxIdSchema } from "./tax-id.ts";
 import type { StatusMeta } from "./users.ts";
 
@@ -136,8 +144,9 @@ export const subscriberCreateSchema = z
     note: noteTextSchema.nullish().transform(emptyToNull),
     programId: z.uuid(PROGRAM_TEXT),
     tariffId: z.uuid(TARIFF_REQUIRED),
-    // К7 (D93): the first tariff may begin on any day ahead; a change of it keeps the rule of П25
-    tariffValidFrom: businessDateSchema,
+    // D96: the form asks no date, and the first tariff begins the day the client is made. Any day sent still goes, as
+    // in К7 of D93: a script or a transfer of data may know when the tariff began.
+    tariffValidFrom: businessDateSchema.default(() => todayKyiv()),
     contact: firstContactSchema,
     payer: firstPayerSchema,
   })
@@ -169,6 +178,8 @@ export const subscriberTariffInputSchema = z.strictObject({
   programId: z.uuid(PROGRAM_TEXT),
   tariffId: z.uuid(TARIFF_REQUIRED),
   validFrom: tariffValidFromSchema,
+  // D96, Д6: a tariff of another program moves the objects on the client's tariff to a server of that program
+  serverId: serverIdSchema.optional(),
 });
 export type SubscriberTariffInput = z.infer<typeof subscriberTariffInputSchema>;
 
@@ -253,7 +264,6 @@ const tariffVersionSchema = z.strictObject({
   tariffId: z.string(),
   tariffName: z.string(),
   programName: z.string(),
-  serverName: z.string(),
   billingModel: z.enum(Object.keys(BILLING_MODELS) as [BillingModel, ...BillingModel[]]),
   priceKop: z.number(),
   validFrom: z.string(),

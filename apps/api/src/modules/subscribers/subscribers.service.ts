@@ -122,10 +122,6 @@ async function createdWithCode(
   return { created: await issueCode(tx, idSeries, subscriber), seriesName: idSeries.name };
 }
 
-function tariffLabel(tariff: SelectedTariff): string {
-  return `${tariff.name} (${tariff.serverName})`;
-}
-
 interface CreatedParts {
   subscriber: CreatedSubscriber;
   contactId: string;
@@ -149,7 +145,7 @@ function recordCreated(tx: DbOrTx, context: ActivityContext, input: SubscriberCr
         code: subscriber.code,
         ...(seriesName ? { series: seriesName } : {}),
         manager: managerName,
-        tariff: tariffLabel(tariff),
+        tariff: tariff.name,
         validFrom: input.tariffValidFrom,
       },
     },
@@ -333,14 +329,14 @@ export async function changeSubscriberTariff(
     await repo.openTariffPeriod(tx, id, tariff.id, input.validFrom, actorId);
     const tariffFrom = await tariffSince(tx, id, input.validFrom);
     await repo.mirrorTariff(tx, id, { programId: tariff.programId, tariffId: tariff.id, tariffFrom }, actorId);
-    await deps.objects.followClientTariff(tx, id, tariff, actorId);
+    const objectsServer = await deps.objects.followClientTariff(tx, context, id, tariff, input.serverId);
     await recordActivity(tx, context, {
       action: "subscriber.tariff_changed",
       entityType: "subscriber",
       entityId: id,
       subscriberId: id,
-      details: { label: before.name, validFrom: input.validFrom },
-      changes: { tariff: [before.tariffName, tariffLabel(tariff)] },
+      details: { label: before.name, validFrom: input.validFrom, ...(objectsServer ? { objectsServer } : {}) },
+      changes: { tariff: [before.tariffName, tariff.name] },
     });
   });
 }

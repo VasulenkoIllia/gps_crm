@@ -14,18 +14,23 @@ const SERVERS = [
   { key: "rh", program: "Ruhavik", name: "Cloud", url: "https://ruhavik.example.test", costKop: 3_000 },
 ];
 
+// `server`: the program the tariff belongs to, and the server the objects of the demo on it stand on (D96, Д6)
 const TARIFFS = [
   { key: "u1StartM", server: "u1", name: "Start", billing: "month", priceKop: 16_000 },
   { key: "u1StartY", server: "u1", name: "Start", billing: "year", priceKop: 172_800 },
   { key: "u1ProM", server: "u1", name: "Pro", billing: "month", priceKop: 22_000 },
   { key: "u1ProY", server: "u1", name: "Pro", billing: "year", priceKop: 237_600 },
-  { key: "u2StartM", server: "u2", name: "Start", billing: "month", priceKop: 16_000 },
-  { key: "u2ProM", server: "u2", name: "Pro", billing: "month", priceKop: 22_000 },
   { key: "fgBaseM", server: "fg", name: "Базовий", billing: "month", priceKop: 25_000 },
   { key: "fgBaseY", server: "fg", name: "Базовий", billing: "year", priceKop: 228_000 },
   { key: "fgPremM", server: "fg", name: "Преміум", billing: "month", priceKop: 39_000 },
   { key: "fgPremY", server: "fg", name: "Преміум", billing: "year", priceKop: 348_000 },
   { key: "rhSimY", server: "rh", name: "SIM 12 міс", billing: "year", priceKop: 96_000 },
+];
+
+// D96, Д6: the same tariffs of Unitrack, for clients whose objects stand on the second server
+const SECOND_SERVER_TARIFFS = [
+  { key: "u2StartM", tariff: "u1StartM", server: "u2" },
+  { key: "u2ProM", tariff: "u1ProM", server: "u2" },
 ];
 
 // «Нова версія тарифу» (D88): made later in the story, two clients move to it from the 1st of next month
@@ -68,11 +73,10 @@ export type ReasonKey = keyof typeof REASONS;
 export interface TariffRef {
   id: string;
   programId: string;
+  // Not the tariff's: the server the objects of the demo on it stand on (D96, Д6)
   serverId: string;
   name: string;
   serverName: string;
-  // As the journal names a tariff: «Start (Сервер 1)»
-  label: string;
   row: Row;
 }
 
@@ -169,11 +173,10 @@ function addServers(demo: Demo, programs: Map<string, string>) {
   return servers;
 }
 
-function tariffRow(demo: Demo, moment: Moment, ref: Omit<TariffRef, "label" | "row">, billing: string, kop: number) {
+function tariffRow(demo: Demo, moment: Moment, ref: Omit<TariffRef, "row">, billing: string, kop: number) {
   return demo.rows.add("tariffs", {
     id: ref.id,
     program_id: ref.programId,
-    server_id: ref.serverId,
     name: ref.name,
     name_norm: normalizeName(ref.name),
     billing_model: billing,
@@ -198,13 +201,17 @@ function addTariffs(demo: Demo, servers: ReturnType<typeof addServers>, programN
     const moment = demo.journal.record(demo.admin.id, [
       created("tariffs", ref.id, tariff.name, {
         program: must(programNames.get(server.programId), server.programId),
-        server: server.name,
         billingModel: tariff.billing,
         priceKop: tariff.priceKop,
       }),
     ]);
     const row = tariffRow(demo, moment, ref, tariff.billing, tariff.priceKop);
-    tariffs.set(tariff.key, { ...ref, label: `${tariff.name} (${server.name})`, row });
+    tariffs.set(tariff.key, { ...ref, row });
+  }
+  for (const same of SECOND_SERVER_TARIFFS) {
+    const tariff = must(tariffs.get(same.tariff), same.tariff);
+    const server = must(servers.get(same.server), same.server);
+    tariffs.set(same.key, { ...tariff, serverId: server.id, serverName: server.name });
   }
   return tariffs;
 }
@@ -279,7 +286,7 @@ function addLaterChanges(
     name: TARIFF_VERSION.name,
     serverName: base.serverName,
   };
-  tariffs.set(TARIFF_VERSION.key, { ...ref, label: `${ref.name} (${ref.serverName})`, row: {} });
+  tariffs.set(TARIFF_VERSION.key, { ...ref, row: {} });
   demo.later(() => {
     const moment = demo.journal.record(demo.admin.id, [
       {

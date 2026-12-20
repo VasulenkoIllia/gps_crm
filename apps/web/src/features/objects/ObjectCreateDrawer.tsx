@@ -4,12 +4,13 @@ import { Alert, App, Form, type FormInstance } from "antd";
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { DictSelect, FormDrawer } from "../../ui";
-import { ContractorField, DeviceChoiceFields, PastDateField, SimChoiceFields } from "../equipment/EquipmentFields";
+import { ContractorField, DeviceChoiceFields, SimSourceFields } from "../equipment/EquipmentFields";
 import { useRecordSave } from "../references/reference-form";
 import { fetchSubscriber, refreshClients, subscriberKey } from "../subscribers/subscribers.api";
 import { toObjectInput, usePayerOptions, type ObjectCreateValues } from "./object-form";
 import {
   ObjectAddonFields,
+  ObjectExtraDateFields,
   ObjectExtraFields,
   ObjectFilesField,
   ObjectMainFields,
@@ -24,7 +25,8 @@ const ANSWER_FIELDS = {
   "ownTariff.tariffId": "tariffId",
   "ownTariff.validFrom": "ownTariffFrom",
 };
-// objects.md §5: the next object of the same client keeps the client, the tariff, the payer, the day and the contractor
+// objects.md §5: the next object of the same client keeps the client, the tariff, the server, the payer, the day, the
+// contractor and whose SIM it is (О6 of D96)
 const NEXT_OBJECT_CLEARS = [
   ["device", "imei"],
   ["device", "modelId"],
@@ -32,6 +34,7 @@ const NEXT_OBJECT_CLEARS = [
   ["sim", "msisdn"],
   ["sim", "operatorId"],
   ["sim", "planId"],
+  ["clientSim", "msisdn"],
   "name",
   "note",
   "addons",
@@ -149,7 +152,7 @@ export function ObjectCreateDrawer({ open, onClose, subscriberId }: ObjectCreate
       <h3 className="form-section-title">Трекер</h3>
       <DeviceChoiceFields open={open} isForNewObject />
       <h3 className="form-section-title">SIM-картка</h3>
-      <SimChoiceFields open={open} isForNewObject />
+      <SimSourceFields open={open} isForNewObject />
       <h3 className="form-section-title">Клієнт і статус</h3>
       <ObjectMainFields open={open} isClientFixed={subscriberId !== undefined} />
       <Form.Item
@@ -162,11 +165,10 @@ export function ObjectCreateDrawer({ open, onClose, subscriberId }: ObjectCreate
       </Form.Item>
       <h3 className="form-section-title">Додаткові послуги</h3>
       <ObjectAddonFields open={open} programId={hasOwnTariff ? ownProgramId : client.data?.programId} />
-      <h3 className="form-section-title">Тариф</h3>
+      <h3 className="form-section-title">Тариф і сервер</h3>
       <ObjectTariffFields open={open} client={client.data} />
       <h3 className="form-section-title">Додатково</h3>
-      <PastDateField label="Дата підключення" name="connectedOn" />
-      <PastDateField label="Дата встановлення трекера" name="installedOn" />
+      <ObjectExtraDateFields />
       <WorkBeforeTrackerNotice />
       <ContractorField open={open} />
       <ObjectFilesField />

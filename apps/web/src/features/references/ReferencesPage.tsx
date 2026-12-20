@@ -52,7 +52,7 @@ function ReferencesScreen() {
     <>
       <PageHeader
         title="Довідники"
-        subtitle="Деактивовані записи повертаються з розділу «Архів»"
+        subtitle="Деактивований запис повертається дією «Відновити» в його рядку або з розділу «Архів»"
         actions={
           canManage && (
             <Button type="primary" onClick={openForm}>

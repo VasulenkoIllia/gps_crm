@@ -27,15 +27,18 @@ interface PackageItem extends repo.NamedRecord {
   kind: ReferenceKind;
 }
 
-// A server of a program that is out, or a tariff of a server that is out, could still be chosen: they leave together
+// A server or a tariff of a program that is out could still be chosen: they leave together. A server takes nothing with
+// it: a tariff no longer hangs off one (D96, Д6).
 const DEPENDENTS: Partial<Record<ReferenceKind, Dependent[]>> = {
   programs: [
     { kind: "servers", parentField: "programId" },
     { kind: "tariffs", parentField: "programId" },
   ],
-  servers: [{ kind: "tariffs", parentField: "serverId" }],
   "sim-operators": [{ kind: "sim-plans", parentField: "operatorId" }],
 };
+
+// A package of a server made before Д6 holds the tariffs that left with it: they come back with it too
+const EARLIER_PACKAGE_KINDS: Partial<Record<ReferenceKind, ReferenceKind[]>> = { servers: ["tariffs"] };
 
 function packageKinds(kind: ReferenceKind): ReferenceKind[] {
   return [kind, ...(DEPENDENTS[kind] ?? []).map((dependent) => dependent.kind)];
@@ -99,7 +102,7 @@ function restoreBlocked(parent: repo.InactiveParent): AppError {
 async function restoreBatch(tx: DbOrTx, kind: ReferenceKind, batchId: string, context: ActivityContext): Promise<void> {
   await repo.lockReferences(tx);
   const items: PackageItem[] = [];
-  for (const packageKind of packageKinds(kind)) {
+  for (const packageKind of [...packageKinds(kind), ...(EARLIER_PACKAGE_KINDS[kind] ?? [])]) {
     const rows = await repo.findInBatch(tx, packageKind, batchId);
     items.push(...rows.map((row) => ({ ...row, kind: packageKind })));
     await repo.activateBatch(tx, packageKind, batchId, actorIdOf(context));

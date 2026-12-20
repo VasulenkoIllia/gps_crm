@@ -63,32 +63,13 @@ export function channelsText(channels: ContactChannel[]): string {
   return channels.map((channel) => CONTACT_CHANNELS[channel]).join(", ");
 }
 
-interface ChannelFields {
-  channels: ContactChannel[];
-  email?: string | null;
-  telegramChatId?: string | null;
-  viberChatId?: string | null;
-}
+export const EMAIL_FOR_CHANNEL_REQUIRED = "Для каналу Email вкажіть адресу";
 
-const REQUIRED_BY_CHANNEL: Record<ContactChannel, { field: keyof ChannelFields; message: string }> = {
-  telegram: { field: "telegramChatId", message: "Для каналу Telegram потрібен Chat ID з CRM" },
-  viber: { field: "viberChatId", message: "Для каналу Viber потрібен Chat ID з CRM" },
-  email: { field: "email", message: "Для каналу Email вкажіть адресу" },
-};
-
-// П4: the text of what a chosen channel cannot go without
-export function channelRequirementText(channel: ContactChannel): string {
-  return REQUIRED_BY_CHANNEL[channel].message;
-}
-
-// П4: every chosen channel wants its own identifier
-function channelProblems(contact: ChannelFields): { field: string; message: string }[] {
-  return contact.channels.map((channel) => REQUIRED_BY_CHANNEL[channel]).filter(({ field }) => !contact[field]);
-}
-
-const refineChannel = (contact: ChannelFields, context: z.RefinementCtx) => {
-  for (const { field, message } of channelProblems(contact))
-    context.addIssue({ code: "custom", path: [field], message });
+// П4: the Email channel cannot go without its address. A chat of Telegram or Viber may stay empty (D96, К15): many
+// clients have none in the CRM and get their notices through E-Chat, which stage 3 is to settle
+const refineChannel = (contact: { channels: ContactChannel[]; email?: string | null }, context: z.RefinementCtx) => {
+  if (contact.channels.includes("email") && !contact.email)
+    context.addIssue({ code: "custom", path: ["email"], message: EMAIL_FOR_CHANNEL_REQUIRED });
 };
 
 const channelFields = {

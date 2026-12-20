@@ -1,6 +1,7 @@
 import {
   OPERATOR_REQUIRED,
   PROGRAM_REQUIRED,
+  SERVER_REQUIRED,
   type CreatedReference,
   type ReferenceKind,
   type ReferenceListQuery,
@@ -13,7 +14,7 @@ import {
   type SimPlanUpdate,
 } from "@gps_crm/shared";
 import { actorIdOf, type ActivityContext } from "../../core/activity/activity.repository.js";
-import type { DbOrTx } from "../../core/db/client.js";
+import { isForeignKeyViolation, type DbOrTx } from "../../core/db/client.js";
 import type { AppDeps } from "../../core/deps.js";
 import { AppError } from "../../core/errors.js";
 import { addCost } from "./addons.service.js";
@@ -30,7 +31,7 @@ import {
 import * as queries from "./references.queries.js";
 import * as repo from "./references.repository.js";
 
-const SERVER_HAS_TARIFFS = "У сервера вже є тарифи, тому його програму змінити не можна";
+const SERVER_HAS_OBJECTS = "На сервері вже є об'єкти, тому його програму змінити не можна";
 
 export function listReferences(db: DbOrTx, kind: ReferenceKind, query: ReferenceListQuery, canReadCost: boolean) {
   switch (kind) {
@@ -94,19 +95,23 @@ export function createServer(
   });
 }
 
-// The foreign key of tariffs points at the server and its program together, so a server with tariffs stays where it is
 async function programMove(
   tx: DbOrTx,
-  id: string,
   before: { programId: string; program: { name: string } },
   programId: string,
 ): Promise<[string, string] | null> {
   if (before.programId === programId) return null;
   const program = await requireActive(tx, "programs", programId, "programId", PROGRAM_REQUIRED);
-  if ((await repo.countServerTariffs(tx, id)) > 0) {
-    throw new AppError(409, "server_has_tariffs", SERVER_HAS_TARIFFS, { programId: SERVER_HAS_TARIFFS });
-  }
   return [before.program.name, program.name];
+}
+
+// D96, Д6: the foreign key of objects points at the server and its program together, so a server with objects stays
+// where it is. The objects are another module's: the database is the one to say so, and only that move can trip it.
+function refuseMoveWithObjects(error: unknown): never {
+  if (isForeignKeyViolation(error)) {
+    throw new AppError(409, "server_has_objects", SERVER_HAS_OBJECTS, { programId: SERVER_HAS_OBJECTS });
+  }
+  throw error;
 }
 
 export async function updateServer(
@@ -120,7 +125,7 @@ export async function updateServer(
     if (!before) throw notFound();
     const { version, ...values } = input;
     assertVersion(before, version);
-    const moved = await programMove(tx, id, before, input.programId);
+    const moved = await programMove(tx, before, input.programId);
     const changes = {
       ...changedFields(before, { ...before, ...input }, ["name", "url"]),
       ...(moved ? { program: moved } : {}),
@@ -128,6 +133,21 @@ export async function updateServer(
     if (!hasChanges(changes)) return;
     await repo.updateRecord(tx, "servers", { id }, values, actorIdOf(context));
     await recordUpdated(tx, context, "servers", id, input.name, changes);
+  }).catch(refuseMoveWithObjects);
+}
+
+// D96, Д6: the server an object stands on, one of the program it stands in. For `objects` (and `subscribers` through it),
+// in their own transaction; the database holds the pair too (a foreign key on both columns), here it gets words.
+export async function requireServerOfProgram(
+  tx: DbOrTx,
+  serverId: string | undefined,
+  program: { id: string; name: string },
+): Promise<repo.NamedRecord> {
+  const server = serverId ? await repo.findServer(tx, serverId) : null;
+  if (server?.isActive && server.programId === program.id) return server;
+  const message = server?.isActive ? `Оберіть сервер програми ${program.name}` : SERVER_REQUIRED;
+  throw new AppError(422, server?.isActive ? "server_not_in_program" : "server_unavailable", message, {
+    serverId: message,
   });
 }
 

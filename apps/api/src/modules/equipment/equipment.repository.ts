@@ -101,6 +101,20 @@ export function findSimByIccid(db: DbOrTx, iccid: string): Promise<SimRow | null
   return db.sim.findUnique({ where: { iccid }, select: SIM_ROW });
 }
 
+export async function isSimNumber(db: DbOrTx, msisdn: string): Promise<boolean> {
+  return (await db.sim.findUnique({ where: { msisdn }, select: { id: true } })) !== null;
+}
+
+// О6 of D96: the number of a SIM of the client stands on its object. This module reads it there and never writes it.
+export async function isClientSimNumber(db: DbOrTx, msisdn: string, exceptObjectId?: string): Promise<boolean> {
+  const other = exceptObjectId ? { id: { not: exceptObjectId } } : {};
+  const row = await db.monitoredObject.findFirst({
+    where: { clientSimMsisdn: msisdn, ...other },
+    select: { id: true },
+  });
+  return row !== null;
+}
+
 export function findSensor(db: DbOrTx, id: string): Promise<SensorRow | null> {
   return db.sensor.findUnique({ where: { id }, select: SENSOR_ROW });
 }

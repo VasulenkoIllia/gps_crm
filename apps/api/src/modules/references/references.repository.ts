@@ -17,6 +17,8 @@ const REFERENCES_LOCK = 7_204_512;
 
 const NAMED_SELECT = { id: true, name: true, isActive: true, version: true } as const;
 const SIMPLE_SELECT = { ...NAMED_SELECT, note: true, sortOrder: true } as const;
+// A row of a list also says which package of the archive brings it back (D96, Д5)
+const SIMPLE_LIST_SELECT = { ...SIMPLE_SELECT, archiveBatchId: true } as const;
 
 export interface NamedRecord {
   id: string;
@@ -38,7 +40,9 @@ interface ReferenceTable {
 
 interface SimpleTable {
   findUnique(args: { where: { id: string }; select: typeof SIMPLE_SELECT }): Promise<SimpleRow | null>;
-  findMany(args: Record<string, unknown> & { select: typeof SIMPLE_SELECT }): Promise<SimpleRow[]>;
+  findMany(
+    args: Record<string, unknown> & { select: typeof SIMPLE_LIST_SELECT },
+  ): Promise<(SimpleRow & { archiveBatchId: string | null })[]>;
   create(args: { data: Record<string, unknown>; select: { id: true } }): Promise<{ id: string }>;
 }
 
@@ -63,7 +67,7 @@ export function simpleTable(db: DbOrTx, kind: SimpleReferenceKind): SimpleTable 
   return TABLES[kind](db) as SimpleTable;
 }
 
-export const SIMPLE_ROW = SIMPLE_SELECT;
+export const SIMPLE_LIST_ROW = SIMPLE_LIST_SELECT;
 
 // Changes here are rare and lean on each other: a child and its parent, a price and the one before it. So they run one at
 // a time, and the check a service makes still holds when it writes.
@@ -142,15 +146,10 @@ function firstInactive(parents: (InactiveParent & { isActive: boolean })[]): Ina
 export async function findInactiveParent(db: DbOrTx, ids: Partial<Record<ReferenceKind, string[]>>) {
   const parent = { select: { name: true, isActive: true } } as const;
   const tariff = await db.tariff.findFirst({
-    where: { id: { in: ids.tariffs ?? [] }, OR: [{ program: { isActive: false } }, { server: { isActive: false } }] },
-    select: { program: parent, server: parent },
+    where: { id: { in: ids.tariffs ?? [] }, program: { isActive: false } },
+    select: { program: parent },
   });
-  if (tariff) {
-    return firstInactive([
-      { kind: "programs", ...tariff.program },
-      { kind: "servers", ...tariff.server },
-    ]);
-  }
+  if (tariff) return firstInactive([{ kind: "programs", ...tariff.program }]);
   const server = await db.monitoringServer.findFirst({
     where: { id: { in: ids.servers ?? [] }, program: { isActive: false } },
     select: { program: parent },
@@ -197,10 +196,6 @@ export function findServer(db: DbOrTx, id: string) {
   });
 }
 
-export function countServerTariffs(db: DbOrTx, serverId: string): Promise<number> {
-  return db.tariff.count({ where: { serverId } });
-}
-
 export function createSimPlan(
   db: DbOrTx,
   input: Omit<SimPlanCreate, "firstCost">,
@@ -234,12 +229,10 @@ export function createTariff(
 
 export interface TariffRow extends NamedRecord {
   programId: string;
-  serverId: string;
   billingModel: BillingModel;
   priceKop: number;
   isSelected: boolean;
   programName: string;
-  serverName: string;
 }
 
 // By the module that takes the tariff: `references` knows the column and nothing about who took it (D55)
@@ -256,23 +249,15 @@ export async function findTariff(db: DbOrTx, id: string): Promise<TariffRow | nu
     select: {
       ...NAMED_SELECT,
       programId: true,
-      serverId: true,
       billingModel: true,
       priceKop: true,
       selectedAt: true,
       program: { select: { name: true } },
-      server: { select: { name: true } },
     },
   });
   if (!row) return null;
-  const { program, server, selectedAt, priceKop, ...fields } = row;
-  return {
-    ...fields,
-    priceKop: Number(priceKop),
-    isSelected: selectedAt !== null,
-    programName: program.name,
-    serverName: server.name,
-  };
+  const { program, selectedAt, priceKop, ...fields } = row;
+  return { ...fields, priceKop: Number(priceKop), isSelected: selectedAt !== null, programName: program.name };
 }
 
 export function toPriceColumn(priceKop: number): bigint {

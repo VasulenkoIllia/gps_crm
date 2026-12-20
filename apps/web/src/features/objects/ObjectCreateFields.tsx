@@ -17,7 +17,7 @@ import { PastDateField, SensorChoiceField } from "../equipment/EquipmentFields";
 import { useReferenceOptions } from "../references/references.api";
 import { tariffVersionsOf } from "../subscribers/subscriber-form";
 import { searchSubscribers } from "../subscribers/subscribers.api";
-import { TariffFields } from "../subscribers/TariffFields";
+import { ServerField, TariffFields } from "../subscribers/TariffFields";
 import { OBJECT_FILE_TYPES, objectFileProblem } from "./object-files";
 import { refuseRepeatedAddon, statusFromLabel, useAddonOptions } from "./object-form";
 
@@ -60,7 +60,12 @@ export function ObjectMainFields({ open, isClientFixed }: { open: boolean; isCli
       <Form.Item label="Статус" name="status" required initialValue="active">
         <DictSelect options={STATUS_OPTIONS} />
       </Form.Item>
-      <PastDateField label={statusFromLabel(status)} name="statusFrom" />
+      <PastDateField
+        label={statusFromLabel(status)}
+        name="statusFrom"
+        // D96: the client asked what this day means; stage 2 bills an active object from it
+        extra={status === "active" ? "З цього дня рахуватиметься абонплата" : undefined}
+      />
       {status === "disconnected" && (
         <Form.Item
           label="Причина відключення"
@@ -79,14 +84,16 @@ function clientTariffText(client: SubscriberCard | undefined): string {
   const { current, next } = tariffVersionsOf(client?.tariffHistory ?? [], todayKyiv());
   const tariff = current ?? next;
   if (!client || !tariff) return "Об'єкт стане на тариф клієнта.";
-  const text = `Тариф клієнта: ${tariff.tariffName}, сервер ${tariff.serverName}, програма ${client.programName}`;
+  const text = `Тариф клієнта: ${tariff.tariffName}, програма ${client.programName}`;
   return tariff === next ? `${text}, з ${dateText(tariff.validFrom)}.` : `${text}.`;
 }
 
-// П18: the tariff of the client unless the object has its own, of any program
+// П18: the tariff of the client unless the object has its own, of any program. D96, Д6: the server is the object's, of
+// the program it stands in, the own tariff's if it has one.
 export function ObjectTariffFields({ open, client }: { open: boolean; client: SubscriberCard | undefined }) {
   const form = Form.useFormInstance();
   const hasOwnTariff = Form.useWatch("hasOwnTariff", form) as boolean | undefined;
+  const ownProgramId = Form.useWatch("programId", form) as string | undefined;
   return (
     <>
       <p className="form-note">{clientTariffText(client)}</p>
@@ -94,6 +101,7 @@ export function ObjectTariffFields({ open, client }: { open: boolean; client: Su
         <Checkbox>Свій тариф об'єкта</Checkbox>
       </Form.Item>
       {hasOwnTariff && <TariffFields open={open} dateName="ownTariffFrom" />}
+      <ServerField open={open} programId={hasOwnTariff ? ownProgramId : client?.programId} />
     </>
   );
 }
@@ -173,6 +181,30 @@ function SensorRows() {
         </>
       )}
     </Form.List>
+  );
+}
+
+// D96: an active object asks one date, the one of its status; these two follow it when left empty (the server fills
+// them). A suspended, repaired or disconnected one was connected before that day, so its connection is asked.
+export function ObjectExtraDateFields() {
+  const form = Form.useFormInstance();
+  const status = Form.useWatch("status", form) as ObjectStatus | undefined;
+  const isActive = status === undefined || status === "active";
+  return (
+    <>
+      <PastDateField
+        label="Дата підключення"
+        name="connectedOn"
+        isOptional={isActive}
+        extra={isActive ? "Якщо не вказати, буде як «Активний з»" : undefined}
+      />
+      <PastDateField
+        label="Дата встановлення трекера"
+        name="installedOn"
+        isOptional
+        extra="Якщо не вказати, буде як дата підключення"
+      />
+    </>
   );
 }
 

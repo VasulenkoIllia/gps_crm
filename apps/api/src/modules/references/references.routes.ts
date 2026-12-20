@@ -3,7 +3,9 @@ import {
   addonUpdateSchema,
   costPriceInputSchema,
   datedPriceSchema,
+  hasProgramFilter,
   idParamsSchema,
+  programReferenceListQuerySchema,
   referenceListQuerySchema,
   REFERENCE_KINDS,
   serverCreateSchema,
@@ -179,8 +181,9 @@ function registerPriceRoutes(app: FastifyInstance, deps: AppDeps): void {
 export function registerReferencesRoutes(app: FastifyInstance, deps: AppDeps): void {
   for (const kind of REFERENCE_KINDS) {
     // For the forms of every other module, hence the permission to read clients and not to manage these lists
+    const querySchema = hasProgramFilter(kind) ? programReferenceListQuerySchema : referenceListQuerySchema;
     app.get(`${REFERENCES_PATH}/${kind}`, { config: { access: can("subscribers.read") } }, (request) => {
-      const query = parseInput(referenceListQuerySchema, request.query);
+      const query = parseInput(querySchema, request.query);
       return listReferences(deps.db, kind, query, requireAuth(request).permissions.has("cost.read"));
     });
     app.post(

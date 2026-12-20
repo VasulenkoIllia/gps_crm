@@ -6,8 +6,9 @@ import {
   DeviceChoiceFields,
   PastDateField,
   SensorChoiceField,
-  SimChoiceFields,
+  SimSourceFields,
 } from "../equipment/EquipmentFields";
+import { simSourceInput, type SimSourceValues } from "../equipment/sim-source";
 import { useRecordSave } from "../references/reference-form";
 import { refreshClients } from "../subscribers/subscribers.api";
 import type { ObjectFormProps } from "./ObjectForms";
@@ -15,20 +16,20 @@ import { objectAction, removeObjectSensor } from "./objects.api";
 
 const OLD_STATE_OPTIONS = Object.entries(OLD_DEVICE_STATES).map(([value, label]) => ({ value, label }));
 
-interface ReplaceDeviceValues {
+interface ReplaceDeviceValues extends SimSourceValues {
   device: object;
   installedOn: string;
   contractorId?: string;
   oldState?: OldDeviceState;
   moveSim?: boolean;
-  sim?: object;
 }
 
-// П14: the history stays where it is, and only what stands on the object now changes
+// П14: the history stays where it is, and only what stands on the object now changes. A SIM of the client goes on into
+// the new tracker as one of ours does (О6 of D96).
 export function ReplaceDeviceModal({ card, open, onClose }: ObjectFormProps) {
   const [form] = Form.useForm<ReplaceDeviceValues>();
   const moveSim = Form.useWatch("moveSim", form);
-  const hasOldSim = card.sim !== null;
+  const hasOldSim = card.sim !== null || card.clientSim !== null;
   const isMoving = hasOldSim && moveSim !== false;
   const save = useRecordSave((input: object) => objectAction(card.id, "replace-device", input), {
     form,
@@ -40,7 +41,10 @@ export function ReplaceDeviceModal({ card, open, onClose }: ObjectFormProps) {
       {...save.modal}
       title={card.device ? "Замінити трекер" : "Встановити трекер"}
       open={open}
-      onSubmit={(values) => save.submit({ ...values, moveSim: isMoving }, false)}
+      onSubmit={({ simSource, sim, clientSim, ...values }) => {
+        const chosen = isMoving ? {} : simSourceInput({ simSource, sim, clientSim });
+        save.submit({ ...values, ...chosen, moveSim: isMoving }, false);
+      }}
     >
       <DeviceChoiceFields open={open} />
       <PastDateField label="Дата встановлення" name="installedOn" />
@@ -55,17 +59,17 @@ export function ReplaceDeviceModal({ card, open, onClose }: ObjectFormProps) {
           <Checkbox>Перенести SIM у новий трекер</Checkbox>
         </Form.Item>
       )}
-      {!isMoving && <SimChoiceFields open={open} />}
+      {!isMoving && <SimSourceFields open={open} />}
     </FormModal>
   );
 }
 
-interface ReplaceSimValues {
-  sim: object;
+interface ReplaceSimValues extends SimSourceValues {
   installedOn: string;
   contractorId?: string;
 }
 
+// О6 of D96: one of ours in place of the client's, the client's in place of ours, or the client's under another number
 export function ReplaceSimModal({ card, open, onClose }: ObjectFormProps) {
   const [form] = Form.useForm<ReplaceSimValues>();
   const save = useRecordSave((input: object) => objectAction(card.id, "replace-sim", input), {
@@ -74,8 +78,15 @@ export function ReplaceSimModal({ card, open, onClose }: ObjectFormProps) {
     onDone: onClose,
   });
   return (
-    <FormModal {...save.modal} title="Замінити SIM" open={open} onSubmit={(values) => save.submit(values, false)}>
-      <SimChoiceFields open={open} />
+    <FormModal
+      {...save.modal}
+      title="Замінити SIM"
+      open={open}
+      onSubmit={({ simSource, sim, clientSim, ...values }) =>
+        save.submit({ ...values, ...simSourceInput({ simSource, sim, clientSim }) }, false)
+      }
+    >
+      <SimSourceFields open={open} />
       <PastDateField label="Дата встановлення" name="installedOn" />
       <ContractorField open={open} />
     </FormModal>

@@ -3,6 +3,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import {
   ADMIN_SESSION_FILE,
   cardAction,
+  cardChange,
   createClient,
   expectNoSidewaysScroll,
   formLabels,
@@ -61,9 +62,11 @@ test.describe.serial("the clients", () => {
   let personCode = "";
 
   test("a person, a company and a state client take their ID from their own series", async ({ page }) => {
-    const validFrom = shownDate(todayKyiv());
-    personCode = await createClient(page, { name: PERSON, program: PROGRAM, tariff: TARIFF, validFrom });
+    personCode = await createClient(page, { name: PERSON, program: PROGRAM, tariff: TARIFF });
     expect(personCode).toMatch(PERSON_CODE);
+    // D96: the form asks no date, and the first tariff is from the day the client is made
+    const startedOn = page.locator(".fact-row").filter({ has: page.getByText("Тариф діє з", { exact: true }) });
+    await expect(startedOn).toContainText(shownDate(todayKyiv()));
 
     // К1: an old client, its ID typed over the offer of the series
     const companyCode = await createClient(page, {
@@ -77,20 +80,15 @@ test.describe.serial("the clients", () => {
     });
     expect(companyCode).toBe(OLD_CODE);
 
-    // К7 (D93): a new client may be put on its tariff from any day ahead, not only the first of the next month
-    const stateFrom = shownDate(addDays(firstOfNextMonth(todayKyiv()), 14));
     const stateCode = await createClient(page, {
       name: STATE_CLIENT,
       type: STATE_TYPE,
       taxId: "87654322",
       program: PROGRAM,
       tariff: TARIFF,
-      validFrom: stateFrom,
       phone: "+380503334455",
     });
     expect(stateCode).toBe("100000");
-    await searchList(page, STATE_CLIENT);
-    await expect(page.getByRole("row", { name: new RegExp(STATE_CLIENT) })).toContainText(`з ${stateFrom}`);
   });
 
   test("a client is found by its ID, with letters typed small or without letters", async ({ page }) => {
@@ -124,7 +122,7 @@ test.describe.serial("the clients", () => {
 
   test("the change of a client keeps the manager, so a client can be handed over", async ({ page }) => {
     await openCard(page, COMPANY);
-    await page.getByRole("button", { name: "Змінити", exact: true }).click();
+    await cardChange(page, COMPANY, "Дані клієнта");
     const form = page.getByRole("dialog");
     await expect(form.getByLabel("Назва або ПІБ")).toHaveValue(COMPANY);
     // К10 (D93): the order of a new client, the manager on top
@@ -144,7 +142,7 @@ test.describe.serial("the clients", () => {
 
   test("an ID changed by hand stands in the journal, and the old one is free again", async ({ page }) => {
     await openCard(page, COMPANY);
-    await cardAction(page, COMPANY, "Змінити ID");
+    await cardChange(page, COMPANY, "ID клієнта");
     const form = page.getByRole("dialog");
     await form.getByLabel("Новий ID").fill(personCode);
     await expect(form.getByText("ID уже використовує клієнт", { exact: false })).toBeVisible();
@@ -168,15 +166,20 @@ test.describe.serial("the clients", () => {
 
   test("a tariff changes from a date, and the card keeps the versions", async ({ page }) => {
     await openCard(page, PERSON);
-    await page.getByRole("button", { name: "Змінити тариф" }).click();
+    await cardChange(page, PERSON, "Тариф");
+    // D96, Д6: a tariff of another program takes the objects to a server of it, and the form asks which
+    await pick(page, "Програма", "Програма Б");
+    await expect(page.getByRole("dialog").getByText("Сервер об'єктів", { exact: true })).toBeVisible();
+    await pick(page, "Програма", PROGRAM);
+    await expect(page.getByRole("dialog").getByText("Сервер об'єктів", { exact: true })).toHaveCount(0);
     await pick(page, "Тариф", OLD_TARIFF);
     await expect(page.getByRole("dialog").getByLabel("Діє з", { exact: true })).toHaveValue(
       shownDate(firstOfNextMonth(todayKyiv())),
     );
     await save(page);
 
-    await expect(page.getByText("Тариф 1, Сервер 1", { exact: false })).toBeVisible();
-    await page.getByRole("button", { name: "Змінити тариф" }).click();
+    await expect(page.getByText("Тариф 1, місяць", { exact: false })).toBeVisible();
+    await cardChange(page, PERSON, "Тариф");
     // П3: the one in force now and the planned one, each under its own word
     await expect(page.getByRole("dialog").getByText("Зараз", { exact: true })).toBeVisible();
     await expect(page.getByRole("dialog").getByText("Тариф 1 2027", { exact: false })).toBeVisible();
@@ -194,18 +197,18 @@ test.describe.serial("the clients", () => {
   // К12, К13 of D94: an ID of Latin letters alone, and the day a tariff began corrected after saving
   test("an ID may be letters alone, and the date of a tariff is corrected in place", async ({ page }) => {
     await openCard(page, STATE_CLIENT);
-    await cardAction(page, STATE_CLIENT, "Змінити ID");
+    await cardChange(page, STATE_CLIENT, "ID клієнта");
     await page.getByRole("dialog").getByLabel("Новий ID").fill("terra group");
     await save(page);
     await expect(page.getByText(LETTERS_CODE, { exact: true })).toBeVisible();
 
-    // Its first tariff was ahead: corrected into the past, it is in force and stands under «Діє з»
+    // Its first tariff is from the day it was made (D96): corrected into the past, it stands under «Тариф діє з»
     const corrected = shownDate(addDays(todayKyiv(), -10));
-    await cardAction(page, STATE_CLIENT, "Змінити дату тарифу");
+    await cardChange(page, STATE_CLIENT, "Дата початку тарифу");
     await expect(page.getByRole("dialog").getByText("Тариф лишається той самий", { exact: false })).toBeVisible();
     await typeDate(page, "Нова дата", corrected);
     await save(page);
-    const startedOn = page.locator(".fact-row").filter({ has: page.getByText("Діє з", { exact: true }) });
+    const startedOn = page.locator(".fact-row").filter({ has: page.getByText("Тариф діє з", { exact: true }) });
     await expect(startedOn).toContainText(corrected);
 
     await openTab(page, "Журнал дій");
@@ -236,13 +239,12 @@ test.describe.serial("the clients", () => {
     ]);
     await form.getByLabel("ПІБ").fill("Другий Контакт");
     await form.getByLabel("Телефон", { exact: true }).fill("+380504445566");
-    // D93, К10: several channels at once, each asks for its own identifier
+    // D93, К10: several channels at once; of their identifiers only the address is a must (D96, К15)
     await form.getByRole("checkbox", { name: "Email" }).check();
     await form.getByRole("checkbox", { name: "Viber" }).check();
     await expect(form.getByRole("textbox", { name: "Email" })).toHaveAttribute("aria-required", "true");
-    await expect(form.getByLabel("Viber Chat ID")).toHaveAttribute("aria-required", "true");
+    await expect(form.getByLabel("Viber Chat ID")).not.toHaveAttribute("aria-required", "true");
     await form.getByRole("textbox", { name: "Email" }).fill("contact@example.test");
-    await form.getByLabel("Viber Chat ID").fill("viber-2");
     await save(page);
     await expect(page.getByRole("row", { name: /Другий Контакт/ })).toContainText("Viber, Email");
 
@@ -340,7 +342,7 @@ test.describe.serial("the clients", () => {
     await cardAction(page, STATE_CLIENT, "Архівувати");
     await page.getByRole("dialog").getByRole("button", { name: "Архівувати" }).click();
     await expect(page.getByText("В архіві", { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Змінити", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: `Змінити: ${STATE_CLIENT}`, exact: true })).toHaveCount(0);
 
     await searchList(page, STATE_CLIENT);
     await expect(page.getByText("За цими фільтрами нічого немає")).toBeVisible();

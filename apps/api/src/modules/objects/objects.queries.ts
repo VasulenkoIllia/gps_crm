@@ -33,8 +33,6 @@ export interface TariffFact {
   tariffName: string;
   programId: string;
   programName: string;
-  serverId: string;
-  serverName: string;
   billingModel: BillingModel;
   priceKop: number;
 }
@@ -43,32 +41,19 @@ const TARIFF_FACT = {
   id: true,
   name: true,
   programId: true,
-  serverId: true,
   billingModel: true,
   priceKop: true,
   program: { select: { name: true } },
-  server: { select: { name: true } },
 } satisfies Prisma.TariffSelect;
 
 type TariffRow = Prisma.TariffGetPayload<{ select: typeof TARIFF_FACT }>;
 
-function toTariffFact({
-  id,
-  name,
-  programId,
-  serverId,
-  billingModel,
-  priceKop,
-  program,
-  server,
-}: TariffRow): TariffFact {
+function toTariffFact({ id, name, programId, billingModel, priceKop, program }: TariffRow): TariffFact {
   return {
     tariffId: id,
     tariffName: name,
     programId,
     programName: program.name,
-    serverId,
-    serverName: server.name,
     billingModel,
     priceKop: Number(priceKop),
   };
@@ -77,6 +62,12 @@ function toTariffFact({
 export async function findTariffFact(db: DbOrTx, id: string): Promise<TariffFact> {
   const row = await db.tariff.findUniqueOrThrow({ where: { id }, select: TARIFF_FACT });
   return toTariffFact(row);
+}
+
+// D96, Д6: for the journal, the server an object stood on before a change
+export async function findServerName(db: DbOrTx, id: string): Promise<string> {
+  const row = await db.monitoringServer.findUniqueOrThrow({ where: { id }, select: { name: true } });
+  return row.name;
 }
 
 export async function findClientTariffId(db: DbOrTx, subscriberId: string): Promise<string> {
@@ -124,6 +115,16 @@ async function devicesByNumber(db: DbOrTx, digits: string): Promise<string[]> {
   return [...devices, ...sims.flatMap((sim) => (sim.device ? [sim.device] : []))].map((row) => row.id);
 }
 
+// О6 of D96: the number of a SIM of the client stands on the object itself, by its partial index
+async function objectsByClientSim(db: DbOrTx, digits: string): Promise<string[]> {
+  const rows = await db.monitoredObject.findMany({
+    where: { clientSimMsisdnRev: { startsWith: reverseDigits(digits) } },
+    take: MATCHES_MAX,
+    select: { id: true },
+  });
+  return rows.map((row) => row.id);
+}
+
 async function clientsByText(db: DbOrTx, text: string): Promise<string[]> {
   // D93, К1: any part of the ID, as in the list of clients
   const codePart = subscriberCodePartOf(text);
@@ -154,14 +155,16 @@ async function searchWhere(db: DbOrTx, text: string): Promise<Where> {
   const name = normalizeName(text);
   const digits = text.replace(/\D/g, "");
   const isNumber = PHONE_LIKE.test(text) && digits.length >= MIN_NUMBER_SEARCH;
-  const [deviceIds, clientIds] = await Promise.all([
+  const [deviceIds, clientSimIds, clientIds] = await Promise.all([
     isNumber ? devicesByNumber(db, digits) : [],
+    isNumber ? objectsByClientSim(db, digits) : [],
     clientsByText(db, text),
   ]);
   return {
     OR: [
       ...(name.length >= MIN_NAME_SEARCH ? [{ nameNorm: { contains: escapeLike(name) } }] : []),
       ...(deviceIds.length > 0 ? [{ currentDeviceId: { in: deviceIds } }] : []),
+      ...(clientSimIds.length > 0 ? [{ id: { in: clientSimIds } }] : []),
       ...(clientIds.length > 0 ? [{ subscriberId: { in: clientIds } }] : []),
     ],
   };

@@ -35,15 +35,21 @@ describe("the form of a contact", () => {
     expect(contactCreateSchema.parse(form({ crmUrl: " " })).crmUrl).toBeNull();
   });
 
-  it("wants the identifier of the chosen channel", () => {
-    const problem = (fields: object) => contactCreateSchema.safeParse(form(fields)).error?.issues[0];
-    expect(problem({ viberChatId: "" })).toMatchObject({
-      path: ["viberChatId"],
-      message: "Для каналу Viber потрібен Chat ID з CRM",
-    });
-    expect(problem({ channels: ["email"] })).toMatchObject({
+  it("wants the address of the Email channel", () => {
+    expect(contactCreateSchema.safeParse(form({ channels: ["email"] })).error?.issues[0]).toMatchObject({
       path: ["email"],
       message: "Для каналу Email вкажіть адресу",
+    });
+  });
+
+  // D96, К15: many clients have no chat in the CRM and get their notices through E-Chat
+  it("takes a Telegram or Viber channel with no chat", () => {
+    expect(contactCreateSchema.parse(form({ viberChatId: "" }))).toMatchObject({
+      channels: ["viber"],
+      viberChatId: null,
+    });
+    expect(contactCreateSchema.parse(form({ channels: ["telegram", "viber"], viberChatId: undefined }))).toMatchObject({
+      channels: ["telegram", "viber"],
     });
   });
 
@@ -60,17 +66,17 @@ describe("the form of a contact", () => {
 
   it("reads a chat of spaces alone as no chat", () => {
     expect(contactCreateSchema.parse(form({ telegramChatId: "   " })).telegramChatId).toBeNull();
-    const telegram = contactCreateSchema.safeParse(form({ channels: ["telegram"], telegramChatId: "   " }));
-    expect(telegram.error?.issues[0]).toMatchObject({ path: ["telegramChatId"] });
+    const telegram = contactCreateSchema.parse(form({ channels: ["telegram"], telegramChatId: "   " }));
+    expect(telegram.telegramChatId).toBeNull();
   });
 
-  // D93, К10: several channels at once, each with its own identifier
-  it("takes several channels, once each in one order, and wants the identifier of every one", () => {
+  // D93, К10: several channels at once; of their identifiers only the address is a must (D96, К15)
+  it("takes several channels, once each in one order, and wants the address among them", () => {
     const both = form({ channels: ["email", "viber", "email"], email: "a@example.test" });
     expect(contactCreateSchema.parse(both).channels).toEqual(["viber", "email"]);
     const issues = contactCreateSchema.safeParse(form({ channels: ["telegram", "email"], viberChatId: null })).error
       ?.issues;
-    expect(issues?.map((issue) => issue.path[0])).toEqual(["telegramChatId", "email"]);
+    expect(issues?.map((issue) => issue.path[0])).toEqual(["email"]);
   });
 
   it("wants one channel at least", () => {

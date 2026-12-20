@@ -60,6 +60,7 @@ describe("prices with a date", () => {
           version: 1,
           name: "Послуга 1",
           isActive: true,
+          archiveBatchId: null,
           programs: [{ id: place.programId, name: "Програма 1" }],
           prices: [{ id: expect.any(String) as string, amountKop: 15_000, validFrom: "2026-01-01" }],
           costs: [],
@@ -134,6 +135,16 @@ describe("prices with a date", () => {
           { field: "validFrom", value: planned },
         ],
       });
+    });
+
+    // Д1 of D96: one rule for every sum of the references, a service given for free included
+    it("takes a price of 0 from a date", async () => {
+      const id = await createAddon(client, [place.programId]);
+
+      const free = await client.post(`/addons/${id}/prices`, { amountKop: 0, validFrom: "2026-06-01" });
+
+      expect(free.statusCode, free.body).toBe(201);
+      expect((await addons())[0]?.prices.map(({ amountKop }) => amountKop)).toEqual([15_000, 0]);
     });
 
     it("refuses a price earlier than the last one", async () => {
@@ -257,6 +268,28 @@ describe("prices with a date", () => {
 
       expect(plan.statusCode).toBe(201);
       expect(addon.statusCode).toBe(201);
+    });
+
+    // Д1 of D96: a free program costs nothing for its server, and the journal says 0, not «-»
+    it("takes a cost of 0 for a server of a free program, at creation and as a new cost", async () => {
+      const id = await client.create("/servers", {
+        programId: place.programId,
+        name: "Ruhavik",
+        firstCost: { amountKop: 100, validFrom: "2026-01-01" },
+      });
+
+      const zero = await cost({ subjectType: "server", subjectId: id, amountKop: 0, validFrom: "2026-06-01" });
+      const created = await client.create("/servers", {
+        programId: place.programId,
+        name: "Ruhavik 2",
+        firstCost: { amountKop: 0, validFrom: "2026-01-01" },
+      });
+
+      expect(zero.statusCode, zero.body).toBe(201);
+      const servers = items<Server>(await client.get("/servers"));
+      expect(servers.find((server) => server.id === id)?.costs?.map(({ amountKop }) => amountKop)).toEqual([100, 0]);
+      expect(servers.find((server) => server.id === created)?.costs?.map(({ amountKop }) => amountKop)).toEqual([0]);
+      expect((await client.journal("reference.cost_added"))[0]?.details).toContainEqual({ field: "costKop", value: 0 });
     });
 
     it("keeps to the same rule of dates", async () => {

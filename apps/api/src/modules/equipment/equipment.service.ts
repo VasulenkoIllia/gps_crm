@@ -37,6 +37,7 @@ export type EquipmentKind = repo.EquipmentKind;
 const MODEL_TEXT = "Оберіть модель";
 const OPERATOR_TEXT = "Оберіть оператора";
 const PLAN_TEXT = "Оберіть тариф цього оператора";
+const MSISDN_TAKEN = "Цей номер уже в іншої SIM";
 const DEVICE_FIELDS = ["imei", "note", "ownership"] as const;
 const SIM_FIELDS = ["iccid", "msisdn", "note"] as const;
 const SENSOR_FIELDS = ["serialNo", "note"] as const;
@@ -53,19 +54,44 @@ function serialTaken(holder: repo.SensorRow | null): AppError {
   return new AppError(409, "serial_taken", message, { serialNo: message });
 }
 
-// An insert or a write refused by a unique column: only the ICCID or the number can be behind it
+// An insert or a write refused by a unique column: only the ICCID (or SN) or the number can be behind it
 export async function simConflict(tx: DbOrTx, { iccid }: { iccid: string }, prefix = ""): Promise<AppError> {
   const holder = await repo.findSimByIccid(tx, iccid);
   if (holder?.archivedAt) {
-    const message = "SIM з таким ICCID є в архіві: відновіть її";
+    const message = "SIM з таким ICCID чи SN є в архіві: відновіть її";
     return new AppError(409, "iccid_taken", message, { [`${prefix}iccid`]: message });
   }
   if (holder) {
-    const message = "SIM з таким ICCID уже є";
+    const message = "SIM з таким ICCID чи SN уже є";
     return new AppError(409, "iccid_taken", message, { [`${prefix}iccid`]: message });
   }
-  const message = "Цей номер уже в іншої SIM";
-  return new AppError(409, "msisdn_taken", message, { [`${prefix}msisdn`]: message });
+  return msisdnTaken(`${prefix}msisdn`);
+}
+
+function msisdnTaken(field: string): AppError {
+  return new AppError(409, "msisdn_taken", MSISDN_TAKEN, { [field]: MSISDN_TAKEN });
+}
+
+// О6 of D96: a number is one SIM's, ours or a client's. The unique index of each table holds its own rows and this read
+// the two together; two people typing one number into the two tables at the same moment are left to chance.
+export async function assertNotClientSimNumber(
+  tx: DbOrTx,
+  msisdn: string | null,
+  field: string,
+  exceptObjectId?: string,
+): Promise<void> {
+  if (msisdn && (await repo.isClientSimNumber(tx, msisdn, exceptObjectId))) throw msisdnTaken(field);
+}
+
+// The number of a SIM of the client, on the object `objectId`: no SIM of ours and no other object has it
+export async function assertClientSimNumberFree(
+  tx: DbOrTx,
+  msisdn: string | null,
+  field: string,
+  objectId?: string,
+): Promise<void> {
+  if (msisdn && (await repo.isSimNumber(tx, msisdn))) throw msisdnTaken(field);
+  await assertNotClientSimNumber(tx, msisdn, field, objectId);
 }
 
 export async function assertModel(tx: DbOrTx, id: string | null, field = "modelId"): Promise<string | null> {
@@ -120,6 +146,7 @@ export async function registerSim(
   return deps.db.$transaction(async (tx) => {
     const { iccid, msisdn = null, operatorId = null, planId = null, note } = input;
     await assertSimReferences(tx, { operatorId, planId });
+    await assertNotClientSimNumber(tx, msisdn, "msisdn");
     const fields = { iccid, msisdn, operatorId, planId, note };
     const id = await repo.insertSim(tx, { ...fields, createdBy: actorIdOf(context) });
     if (!id) throw await simConflict(tx, fields);
@@ -268,6 +295,7 @@ export async function updateSim(
       assertSimState(before, input.status);
       const sameReferences = isSameSimReferences(before, input);
       if (!sameReferences) await assertSimReferences(tx, input);
+      if (before.msisdn !== input.msisdn) await assertNotClientSimNumber(tx, input.msisdn, "msisdn");
       const changes: FieldChanges = {
         ...changedFields(before, input, [...SIM_FIELDS]),
         ...(before.operatorId === input.operatorId

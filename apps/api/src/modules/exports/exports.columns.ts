@@ -151,7 +151,7 @@ export const DEVICE_COLUMNS: Column<DeviceRow>[] = [
 ];
 
 export const SIM_COLUMNS: Column<SimRow>[] = [
-  { header: "ICCID", width: NUMBER_WIDTH, value: (row) => row.iccid },
+  { header: "ICCID або SN", width: NUMBER_WIDTH, value: (row) => row.iccid },
   { header: "Номер SIM", width: TEXT_WIDTH, value: (row) => row.msisdn },
   { header: "Оператор", width: TEXT_WIDTH, value: (row) => row.operatorName },
   { header: "Тариф оператора", width: TEXT_WIDTH, value: (row) => row.planName },

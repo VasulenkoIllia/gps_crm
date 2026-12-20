@@ -64,18 +64,31 @@ export const REFERENCE_STATUS_META = {
   inactive: { label: "Деактивований", tone: "neutral" },
 } as const;
 
-export const referenceListQuerySchema = z.strictObject({
+const listQueryFields = {
   cursor: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(REFERENCE_PAGE_MAX).default(REFERENCE_PAGE_DEFAULT),
   status: z.enum([REFERENCE_STATUS.active, REFERENCE_STATUS.inactive]).optional(),
-});
-export type ReferenceListQuery = z.infer<typeof referenceListQuerySchema>;
+};
+
+export const referenceListQuerySchema = z.strictObject(listQueryFields);
+
+// The kinds whose rows belong to one program take the filter «Програма» of their screens (D96, Д3). Elsewhere the
+// filter is refused rather than ignored: a whole list would pass for a filtered one.
+const PROGRAM_FILTER_KINDS: readonly ReferenceKind[] = ["servers", "tariffs"];
+export const programReferenceListQuerySchema = z.strictObject({ ...listQueryFields, programId: z.uuid().optional() });
+export type ReferenceListQuery = z.infer<typeof programReferenceListQuerySchema>;
+
+export function hasProgramFilter(kind: ReferenceKind): boolean {
+  return PROGRAM_FILTER_KINDS.includes(kind);
+}
 
 const baseFields = {
   id: z.string(),
   version: z.number(),
   name: z.string(),
   isActive: z.boolean(),
+  // Set while deactivated: the package of the archive that brings the record back, from its own row too (D96, Д5)
+  archiveBatchId: z.string().nullable(),
 };
 
 const simpleFields = { ...baseFields, note: z.string().nullable(), sortOrder: z.number() };
@@ -98,12 +111,11 @@ const serverSchema = z.strictObject({
 });
 export type Server = z.infer<typeof serverSchema>;
 
+// A tariff of a program, whatever server an object of it stands on (D96, Д6)
 const tariffSchema = z.strictObject({
   ...baseFields,
   programId: z.string(),
   programName: z.string(),
-  serverId: z.string(),
-  serverName: z.string(),
   billingModel: z.enum(BILLING_MODEL_KEYS),
   priceKop: z.number(),
   // Chosen for a client or an object at least once: from then on the price stands (references.md П9)
@@ -161,7 +173,8 @@ export const SERVER_REQUIRED = "Оберіть сервер";
 export const OPERATOR_REQUIRED = "Оберіть оператора";
 
 const programIdSchema = z.uuid(PROGRAM_REQUIRED);
-const serverIdSchema = z.uuid(SERVER_REQUIRED);
+// The server of an object: a tariff names none (D96, Д6)
+export const serverIdSchema = z.uuid(SERVER_REQUIRED);
 const operatorIdSchema = z.uuid(OPERATOR_REQUIRED);
 
 export const emptyToNull = (value: string | null | undefined) => value || null;
@@ -223,7 +236,6 @@ export type ServerUpdate = z.infer<typeof serverUpdateSchema>;
 
 const tariffFieldsInput = {
   programId: programIdSchema,
-  serverId: serverIdSchema,
   name: referenceNameSchema,
   billingModel: z.enum(BILLING_MODEL_KEYS, { error: "Оберіть період" }),
   priceKop: amountKopSchema,

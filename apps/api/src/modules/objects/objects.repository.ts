@@ -1,4 +1,4 @@
-import { normalizeName, type ObjectStatus } from "@gps_crm/shared";
+import { normalizeName, reverseDigits, type ClientSim, type ObjectStatus } from "@gps_crm/shared";
 import type { RecordScope } from "../../core/access/access.js";
 import type { DbOrTx } from "../../core/db/client.js";
 import { fromDbDate, toDbDate } from "../../core/db/dates.js";
@@ -20,6 +20,8 @@ const OBJECT_ROW = {
   serverId: true,
   hasOwnTariff: true,
   currentDeviceId: true,
+  hasClientSim: true,
+  clientSimMsisdn: true,
   note: true,
   archivedAt: true,
 } satisfies Prisma.MonitoredObjectSelect;
@@ -73,6 +75,8 @@ export interface NewObject {
   hasOwnTariff: boolean;
   tariffFrom: string;
   currentDeviceId: string;
+  // О6 of D96: a SIM of the client's own instead of one of ours
+  clientSim: ClientSim | null;
   note: string | null;
   createdBy: string | null;
 }
@@ -83,12 +87,23 @@ export interface TariffMirror {
   serverId: string;
 }
 
+// О6 of D96: no SIM of the client clears all three, as a SIM of ours goes on or the object goes to the archive
+function clientSimColumns(clientSim: ClientSim | null) {
+  const msisdn = clientSim?.msisdn ?? null;
+  return {
+    hasClientSim: clientSim !== null,
+    clientSimMsisdn: msisdn,
+    clientSimMsisdnRev: msisdn ? reverseDigits(msisdn) : null,
+  };
+}
+
 export async function insertObject(tx: DbOrTx, input: NewObject): Promise<string> {
-  const { tariff, statusFrom, connectedOn, tariffFrom, createdBy, ...fields } = input;
+  const { tariff, statusFrom, connectedOn, tariffFrom, clientSim, createdBy, ...fields } = input;
   const { tariffId, programId, serverId } = tariff;
   const row = await tx.monitoredObject.create({
     data: {
       ...fields,
+      ...clientSimColumns(clientSim),
       tariffId,
       programId,
       serverId,
@@ -244,10 +259,39 @@ export async function mirrorTerms(
   await tx.monitoredObject.update({ where: { id }, data: { ...mirror, tariffFrom: toDbDate(tariffFrom), updatedBy } });
 }
 
+// D96, Д6: the server of the object alone; the program and the tariff stay as they are
+export async function setServer(tx: DbOrTx, id: string, serverId: string, updatedBy: string | null): Promise<void> {
+  await tx.monitoredObject.update({ where: { id }, data: { serverId, updatedBy } });
+}
+
+// D96, Д6: an object on the client's tariff in another program than this one, which a new tariff takes out of its program
+export interface MovingObject {
+  id: string;
+  name: string;
+  subscriberId: string;
+  serverName: string;
+}
+
+// The objects on the client's tariff that a tariff of another program moves, archived ones too, with the server they
+// leave: it has no history, so the journal of each keeps it (D96, Д6). One client's objects, as the status of them all
+export async function findFollowersOutside(
+  tx: DbOrTx,
+  subscriberId: string,
+  programId: string,
+): Promise<MovingObject[]> {
+  const rows = await tx.monitoredObject.findMany({
+    where: { subscriberId, hasOwnTariff: false, programId: { not: programId } },
+    select: { id: true, name: true, subscriberId: true, server: { select: { name: true } } },
+    orderBy: { id: "asc" },
+  });
+  return rows.map(({ server, ...row }) => ({ ...row, serverName: server.name }));
+}
+
+// The server comes only with a move to another program (D96, Д6)
 export async function followTariff(
   tx: DbOrTx,
   subscriberId: string,
-  tariff: TariffMirror,
+  tariff: Omit<TariffMirror, "serverId"> & { serverId?: string },
   updatedBy: string | null,
 ): Promise<void> {
   await tx.monitoredObject.updateMany({
@@ -280,6 +324,15 @@ export async function setCurrentDevice(
   const { currentDeviceId, name } = change;
   const renamed = name === undefined ? {} : renamedTo(name);
   await tx.monitoredObject.update({ where: { id }, data: { currentDeviceId, ...renamed, updatedBy } });
+}
+
+export async function setClientSim(
+  tx: DbOrTx,
+  id: string,
+  clientSim: ClientSim | null,
+  updatedBy: string | null,
+): Promise<void> {
+  await tx.monitoredObject.update({ where: { id }, data: { ...clientSimColumns(clientSim), updatedBy } });
 }
 
 // П26: the object on a tracker, if it goes by the IMEI the tracker had
@@ -344,7 +397,8 @@ export function findLiveObjectsOf(tx: DbOrTx, subscriberId: string): Promise<Liv
   });
 }
 
-// D71: what stood on the object has been let go by now, so it comes back with nothing on it
+// D71: what stood on the object has been let go by now, so it comes back with nothing on it, a SIM of the client neither
+// (О6 of D96): its number stays in the journal of the object
 export async function archiveObjects(
   tx: DbOrTx,
   ids: string[],
@@ -358,6 +412,7 @@ export async function archiveObjects(
       archivedBy,
       archiveBatchId: batchId,
       currentDeviceId: null,
+      ...clientSimColumns(null),
       updatedBy: archivedBy,
       version: { increment: 1 },
     },

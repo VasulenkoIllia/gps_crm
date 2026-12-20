@@ -43,12 +43,26 @@ function deviceFacts(device: NonNullable<ObjectCard["device"]>): Fact[] {
 
 function simFacts(sim: NonNullable<ObjectCard["sim"]>): Fact[] {
   return [
-    { label: "ICCID", value: <DigitsText value={sim.iccid} /> },
+    { label: "ICCID або SN", value: <DigitsText value={sim.iccid} /> },
     { label: "Номер", value: <Phone value={sim.msisdn} /> },
     { label: "Оператор", value: sim.operatorName ?? <EmptyValue /> },
     { label: "Тариф оператора", value: sim.planName ?? <EmptyValue /> },
     ...installed(sim),
   ];
+}
+
+// О6 of D96: no record of ours, so nothing but its number
+function clientSimFacts({ msisdn }: NonNullable<ObjectCard["clientSim"]>): Fact[] {
+  return [
+    { label: "Чия SIM-картка", value: "SIM клієнта" },
+    { label: "Номер", value: <Phone value={msisdn} /> },
+  ];
+}
+
+function ObjectSimFacts({ card }: { card: ObjectCard }) {
+  if (card.sim) return <FactList items={simFacts(card.sim)} />;
+  if (card.clientSim) return <FactList items={clientSimFacts(card.clientSim)} />;
+  return <Empty description="SIM немає" />;
 }
 
 function sensorColumns(canChange: boolean, onRemove: (sensor: Sensor) => void): DataTableColumn<Sensor>[] {
@@ -78,7 +92,7 @@ export function ObjectEquipmentTab(props: ObjectEquipmentTabProps) {
       <h3 className="form-section-title">Трекер</h3>
       {card.device ? <FactList items={deviceFacts(card.device)} /> : <Empty description="Трекера немає" />}
       <h3 className="form-section-title">SIM-картка</h3>
-      {card.sim ? <FactList items={simFacts(card.sim)} /> : <Empty description="SIM немає" />}
+      <ObjectSimFacts card={card} />
       {canReplaceSim && (
         <div className="tab-actions">
           <Button onClick={() => onAction("sim")}>Замінити SIM</Button>

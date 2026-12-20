@@ -86,7 +86,7 @@ function SearchScreen() {
         </FilterBar>
         {!q && (
           <p className="list-meta">
-            Шукає за ID чи старим номером клієнта, назвою, телефоном, IMEI, ICCID і номером SIM.
+            Шукає за ID чи старим номером клієнта, назвою, телефоном, IMEI, ICCID, SN і номером SIM.
           </p>
         )}
       </Panel>

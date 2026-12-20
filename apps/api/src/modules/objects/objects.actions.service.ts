@@ -8,6 +8,7 @@ import {
   todayKyiv,
   valueSince,
   type ObjectAddonChange,
+  type ObjectServerChange,
   type ObjectStatusChange,
   type ObjectTermsChange,
 } from "@gps_crm/shared";
@@ -16,7 +17,7 @@ import { actorIdOf, recordActivity, type ActivityContext } from "../../core/acti
 import type { DbOrTx } from "../../core/db/client.js";
 import type { AppDeps } from "../../core/deps.js";
 import { AppError } from "../../core/errors.js";
-import { requireActive, selectTariff } from "../references/index.js";
+import { requireActive, requireServerOfProgram, selectTariff } from "../references/index.js";
 import { lockClientPayer, refreshRollup, requireClientPayer } from "../subscribers/index.js";
 import { findTariffOn } from "./objects.card.queries.js";
 import { lockLiveObject, lockWorkingObject, objectEvent } from "./objects.helpers.js";
@@ -24,6 +25,7 @@ import {
   findAddonName,
   findClientTariffId,
   findPayerName,
+  findServerName,
   findTariffFact,
   type TariffFact,
 } from "./objects.queries.js";
@@ -144,30 +146,56 @@ async function writeTariffVersion(
   await repo.openTerm(tx, id, { payerId, ownTariffId, validFrom: input.validFrom, validTo: null, createdBy: actorId });
 }
 
-async function mirrorOpenTerm(tx: DbOrTx, object: repo.ObjectRow, actorId: string | null): Promise<TariffFact> {
+interface MirroredTerms {
+  tariff: TariffFact;
+  server: { id: string; name: string } | null;
+}
+
+// D96, Д6: the server stays with the object while its program does. A tariff of another program, planned ahead or not,
+// takes it to a server of that program at once: the row holds the newest version, and the server must belong to its program.
+async function serverOfNewProgram(tx: DbOrTx, object: repo.ObjectRow, tariff: TariffFact, serverId?: string) {
+  if (tariff.programId === object.programId) return null;
+  return requireServerOfProgram(tx, serverId, { id: tariff.programId, name: tariff.programName });
+}
+
+async function mirrorOpenTerm(
+  tx: DbOrTx,
+  object: repo.ObjectRow,
+  serverId: string | undefined,
+  actorId: string | null,
+): Promise<MirroredTerms> {
   const terms = await repo.findTerms(tx, object.id);
   const [open] = terms.filter((term) => term.validTo === null);
   if (!open) throw new AppError(409, "terms_missing", "Об'єкт не має чинних умов");
   const tariffId = open.ownTariffId ?? (await findClientTariffId(tx, object.subscriberId));
   const tariff = await findTariffFact(tx, tariffId);
-  const { programId, serverId } = tariff;
+  const server = await serverOfNewProgram(tx, object, tariff, serverId);
   // D91: a new payer under the same tariff leaves the day the tariff took over where it was
   const tariffFrom = valueSince(terms, (one, other) => one.ownTariffId === other.ownTariffId) ?? open.validFrom;
-  const mirror = { payerId: open.payerId, tariffId, programId, serverId, hasOwnTariff: open.ownTariffId !== null };
+  const mirror = {
+    payerId: open.payerId,
+    tariffId,
+    programId: tariff.programId,
+    serverId: server?.id ?? object.serverId,
+    hasOwnTariff: open.ownTariffId !== null,
+  };
   await repo.mirrorTerms(tx, object.id, { ...mirror, tariffFrom }, actorId);
-  return tariff;
+  return { tariff, server };
 }
 
 async function termsChanges(
   tx: DbOrTx,
   object: repo.ObjectRow,
   before: TariffFact,
-  after: TariffFact,
+  after: MirroredTerms,
   payerId: string,
 ) {
-  const label = (tariff: TariffFact) => `${tariff.tariffName} (${tariff.serverName})`;
+  const { tariff, server } = after;
   return {
-    ...(before.tariffId === after.tariffId ? {} : { tariff: [label(before), label(after)] as [string, string] }),
+    ...(before.tariffId === tariff.tariffId
+      ? {}
+      : { tariff: [before.tariffName, tariff.tariffName] as [string, string] }),
+    ...(server ? { server: [await findServerName(tx, object.serverId), server.name] as [string, string] } : {}),
     ...(object.payerId === payerId
       ? {}
       : { payer: [await findPayerName(tx, object.payerId), await findPayerName(tx, payerId)] as [string, string] }),
@@ -192,7 +220,7 @@ export async function changeObjectTerms(
     const terms = await repo.findTerms(tx, id);
     const write = input.ownTariff === undefined ? writePayerVersion : writeTariffVersion;
     await write(tx, id, terms, input, payerId, { today, actorId });
-    const after = await mirrorOpenTerm(tx, object, actorId);
+    const after = await mirrorOpenTerm(tx, object, input.serverId, actorId);
     await recordActivity(
       tx,
       context,
@@ -200,6 +228,29 @@ export async function changeObjectTerms(
         details: { validFrom: input.validFrom },
         changes: await termsChanges(tx, object, before, after, payerId),
       }),
+    );
+  });
+}
+
+// D96, Д6: no date and no history, as the server is not part of the terms; the journal keeps what it was
+export async function changeObjectServer(
+  deps: ObjectDeps,
+  context: ActivityContext,
+  scope: RecordScope,
+  id: string,
+  input: ObjectServerChange,
+): Promise<void> {
+  await deps.db.$transaction(async (tx) => {
+    const object = await lockWorkingObject(tx, id, scope);
+    if (object.serverId === input.serverId) return;
+    const { programId, programName } = await findTariffFact(tx, object.tariffId);
+    const server = await requireServerOfProgram(tx, input.serverId, { id: programId, name: programName });
+    const before = await findServerName(tx, object.serverId);
+    await repo.setServer(tx, id, server.id, actorIdOf(context));
+    await recordActivity(
+      tx,
+      context,
+      objectEvent("object.updated", object, { changes: { server: [before, server.name] } }),
     );
   });
 }

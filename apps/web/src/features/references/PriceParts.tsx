@@ -1,4 +1,5 @@
 import {
+  AMOUNT_TEXT,
   businessDateSchema,
   currentPrice,
   dateText,
@@ -51,7 +52,7 @@ export function FirstCostFields({ label, dateLabel = "Собівартість �
           {
             validator: (_, value: string | undefined) =>
               value && !moneyTextSchema.safeParse(value).success
-                ? Promise.reject(new Error("Вкажіть суму більше нуля"))
+                ? Promise.reject(new Error(AMOUNT_TEXT))
                 : Promise.resolve(),
           },
         ]}
@@ -78,9 +79,10 @@ export function FirstCostFields({ label, dateLabel = "Собівартість �
   );
 }
 
+// A cost of 0 is a cost (Д1 of D96), so only an empty field leaves it out
 export function firstCostOf(values: FirstCostValues) {
   const amountKop = parseMoneyToKop(values.costAmount ?? "");
-  if (!amountKop || !values.costValidFrom) return {};
+  if (amountKop === null || !values.costValidFrom) return {};
   return { firstCost: { amountKop, validFrom: values.costValidFrom } };
 }
 

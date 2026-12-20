@@ -23,6 +23,8 @@ export type DbClient = PrismaClient;
 export type DbOrTx = PrismaClient | Prisma.TransactionClient;
 
 const UNIQUE_VIOLATION = "P2002";
+const FOREIGN_KEY_VIOLATION = "P2003";
+const FOREIGN_KEY_VIOLATION_PG = "23503";
 const INVALID_BYTE_SEQUENCE = "22021";
 const QUERY_CANCELED = "57014";
 const TRANSACTION_EXPIRED = "P2028";
@@ -34,6 +36,13 @@ export function isUniqueViolation(error: unknown): boolean {
 function driverCodeOf(error: Prisma.PrismaClientKnownRequestError): string | undefined {
   const driverError = error.meta?.driverAdapterError as { cause?: { originalCode?: string } } | undefined;
   return driverError?.cause?.originalCode;
+}
+
+// A row still points at the one being changed or removed. The driver adapter gives the code of PostgreSQL when it does not
+// map it to the one of Prisma, so both are read.
+export function isForeignKeyViolation(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  return error.code === FOREIGN_KEY_VIOLATION || driverCodeOf(error) === FOREIGN_KEY_VIOLATION_PG;
 }
 
 // PostgreSQL refuses a NUL inside a text, and it is the first to look: a schema takes it for an ordinary character

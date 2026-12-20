@@ -7,6 +7,7 @@ import {
   paymentFormat,
   subscriberCreateSchema,
   subscriberListQuerySchema,
+  subscriberTariffInputSchema,
   subscriberUpdateSchema,
 } from "./subscribers.ts";
 
@@ -102,20 +103,16 @@ describe("the form of a client", () => {
     expect(problemsOf({ payer: { paymentMethod: "iban" } })).toEqual({});
   });
 
-  it("asks for the identifier of the channel", () => {
-    const contact = { fullName: "Контакт", phone: "0671234567", channels: ["telegram"] };
-    expect(problemsOf({ contact })).toEqual({
-      "contact.telegramChatId": "Для каналу Telegram потрібен Chat ID з CRM",
-    });
+  // D96, К15: the first person may go without a chat, many clients have none in the CRM
+  it("takes the first person with a messenger channel and no chat", () => {
+    const contact = { fullName: "Контакт", phone: "0671234567", channels: ["telegram", "viber"] };
+    expect(problemsOf({ contact })).toEqual({});
   });
 
-  // D93, К10: the first person may have several channels, each asks for its own identifier
-  it("asks for the identifier of each channel of the first person", () => {
+  // D93, К10: the first person may have several channels, and the Email one asks for its address
+  it("asks for the address when Email is among the channels of the first person", () => {
     const contact = { fullName: "Контакт", phone: "0671234567", channels: ["email", "telegram"] };
-    expect(problemsOf({ contact })).toEqual({
-      "contact.telegramChatId": "Для каналу Telegram потрібен Chat ID з CRM",
-      "contact.email": "Для каналу Email вкажіть адресу",
-    });
+    expect(problemsOf({ contact })).toEqual({ "contact.email": "Для каналу Email вкажіть адресу" });
   });
 
   it("wants the link with its scheme", () => {
@@ -142,6 +139,11 @@ describe("the form of a client", () => {
     expect(problemsOf({ tariffValidFrom: "2100-01-01" }).tariffValidFrom).toBe("Вкажіть дату");
   });
 
+  // D96: the form asks no date, and the first tariff begins the day the client is made
+  it("puts the first tariff from today when no day comes", () => {
+    expect(subscriberCreateSchema.parse(form({ tariffValidFrom: undefined })).tariffValidFrom).toBe(today);
+  });
+
   it("takes no link on a change, but only when it is said so", () => {
     const change = { type: "B2C", name: "Клієнт", taxId: null, managerId: ID, graceDays: 0, discountKop: 0 };
     const whole = { ...change, note: null, version: 1 };
@@ -153,6 +155,18 @@ describe("the form of a client", () => {
     const issues = subscriberUpdateSchema.safeParse({ type: "B2C", name: "Клієнт", version: 1 }).error?.issues ?? [];
     expect(issues.map((issue) => issue.path.join("."))).toEqual(
       expect.arrayContaining(["crmUrl", "taxId", "managerId", "graceDays", "discountKop", "note"]),
+    );
+  });
+});
+
+// D96, Д6: a server only for the objects a tariff of another program takes along
+describe("a change of the tariff", () => {
+  it("takes a server for the objects, and goes without one", () => {
+    const change = { programId: ID, tariffId: ID, validFrom: today };
+    expect(subscriberTariffInputSchema.safeParse(change).success).toBe(true);
+    expect(subscriberTariffInputSchema.safeParse({ ...change, serverId: ID }).success).toBe(true);
+    expect(subscriberTariffInputSchema.safeParse({ ...change, serverId: "" }).error?.issues[0]?.message).toBe(
+      "Оберіть сервер",
     );
   });
 });

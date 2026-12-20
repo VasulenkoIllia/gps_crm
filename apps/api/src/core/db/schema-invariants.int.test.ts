@@ -57,6 +57,8 @@ const REQUIRED_CHECKS = [
   "objects_disconnected_on_with_status",
   "objects_reason_only_when_disconnected",
   "objects_working_with_tracker",
+  // О6 of D96: the number of a SIM of the client only with the flag, and its digits backwards with it
+  "objects_client_sim_msisdn",
   "devices_archived_in_package",
   "sims_archived_in_package",
   "sensors_archived_in_package",
@@ -176,6 +178,8 @@ describe("schema invariants", () => {
     ["sims_iccid_pattern_idx", "text_pattern_ops"],
     ["sims_iccid_rev_idx", "text_pattern_ops"],
     ["sims_msisdn_rev_idx", "text_pattern_ops"],
+    ["objects_client_sim_msisdn_rev_idx", "text_pattern_ops"],
+    ["objects_client_sim_msisdn_rev_idx", "WHERE (client_sim_msisdn_rev IS NOT NULL)"],
     ["sensors_serial_no_norm_trgm_idx", "gin_trgm_ops"],
     ["devices_status_id_idx", "WHERE (archived_at IS NULL)"],
     ["sims_status_id_idx", "WHERE (archived_at IS NULL)"],
@@ -320,6 +324,27 @@ describe("schema invariants", () => {
     await expect(attempt).rejects.toThrow(/users_email_lowercase/);
   });
 
+  // О4 of D96: the SN of the client's register or an ICCID, and nothing between, the same as iccidSchema
+  it("keeps the number of a SIM an SN of 12-13 digits or an ICCID of 19-20, whoever writes it", async () => {
+    const lengths = Array.from({ length: 11 }, (_, index) => index + 11);
+    const numberOf = (length: number) => "999".padEnd(length, "0");
+    const taken = [12, 13, 19, 20].map(numberOf);
+    const refused = lengths.map(numberOf).filter((iccid) => !taken.includes(iccid));
+    const insert = (iccid: string) => db.sim.create({ data: { iccid, iccidRev: [...iccid].reverse().join("") } });
+    // At the start as well: a run that failed halfway leaves its rows behind
+    const clear = () => db.sim.deleteMany({ where: { iccid: { in: taken } } });
+    await clear();
+    for (const iccid of [...refused, "99900000000a", `${numberOf(12)}\n`]) {
+      await expect(insert(iccid)).rejects.toThrow(/sims_iccid_format/);
+    }
+
+    try {
+      for (const iccid of taken) await insert(iccid);
+    } finally {
+      await clear();
+    }
+  });
+
   describe("the references, whoever writes the row", () => {
     const NAME_PREFIX = "invariants";
 
@@ -344,7 +369,6 @@ describe("schema invariants", () => {
         data: { programId: program.id, name: "Сервер", nameNorm: `${NAME_PREFIX} сервер` },
       });
       const tariff = {
-        serverId: server.id,
         name: "Тариф",
         nameNorm: `${NAME_PREFIX} тариф`,
         billingModel: "month",
@@ -353,24 +377,40 @@ describe("schema invariants", () => {
       return { program, other, server, tariff };
     }
 
-    it("holds a tariff to a server of its own program", async () => {
+    // D96, Д6: a tariff of a program, whatever server; an object holds its tariff and its server to its program
+    it("holds a name and a period once per program, and an object's tariff and server to the object's program", async () => {
       const { program, other, server, tariff } = await createServer();
 
-      const foreign = db.tariff.create({ data: { ...tariff, programId: other.id } });
-      await expect(foreign).rejects.toThrow(/tariffs_server_id_program_id_fkey|Foreign key/);
-
       await db.tariff.create({ data: { ...tariff, programId: program.id } });
-      const moved = db.monitoringServer.update({ where: { id: server.id }, data: { programId: other.id } });
-      await expect(moved).rejects.toThrow(/tariffs_server_id_program_id_fkey|Foreign key/);
+      await db.tariff.create({ data: { ...tariff, programId: other.id } });
+      const again = db.tariff.create({ data: { ...tariff, name: "ТАРИФ", programId: program.id } });
+      await expect(again).rejects.toThrow(/Unique constraint|tariffs_program_id_name_norm_billing_model_key/);
+      // Nothing points at the server and its program but objects, and this test has none
+      await db.monitoringServer.update({ where: { id: server.id }, data: { programId: other.id } });
+
+      const keys = await db.$queryRaw<{ name: string; columns: string }[]>`
+        SELECT conname AS name, pg_get_constraintdef(oid) AS columns FROM pg_constraint
+        WHERE conrelid = 'objects'::regclass AND contype = 'f' AND convalidated
+          AND conname IN ('objects_tariff_id_program_id_fkey', 'objects_server_id_program_id_fkey')
+        ORDER BY conname`;
+      expect(keys.map(({ columns }) => columns)).toEqual([
+        expect.stringMatching(
+          /^FOREIGN KEY \(server_id, program_id\) REFERENCES monitoring_servers\(id, program_id\) ON UPDATE RESTRICT ON DELETE RESTRICT/,
+        ),
+        expect.stringMatching(
+          /^FOREIGN KEY \(tariff_id, program_id\) REFERENCES tariffs\(id, program_id\) ON UPDATE RESTRICT ON DELETE RESTRICT/,
+        ),
+      ]);
     });
 
-    it("keeps every sum above zero and inside what the API can carry", async () => {
+    // Д1 of D96: 0 is a sum (a free program, a free tariff), a negative one is not
+    it("keeps every sum from zero and inside what the API can carry", async () => {
       const { program, tariff } = await createServer();
       const addon = await db.addon.create({ data: { name: "Послуга", nameNorm: `${NAME_PREFIX} послуга` } });
       const addonPrice = { addonId: addon.id, validFrom: new Date("2026-01-01") };
       const cost = { subjectType: "addon", subjectId: addon.id, validFrom: new Date("2026-01-01") } as const;
 
-      for (const kop of [0n, BigInt(MONEY_MAX_KOP) + 1n]) {
+      for (const kop of [-1n, BigInt(MONEY_MAX_KOP) + 1n]) {
         await expect(db.tariff.create({ data: { ...tariff, programId: program.id, priceKop: kop } })).rejects.toThrow(
           /tariffs_price_kop_range/,
         );
@@ -387,6 +427,12 @@ describe("schema invariants", () => {
         data: { ...addonPrice, validFrom: PLANNED_DATE, priceKop: BigInt(MONEY_MAX_KOP) },
       });
       await db.addonPrice.delete({ where: { id: largest.id } });
+      const free = await db.tariff.create({ data: { ...tariff, programId: program.id, priceKop: 0n } });
+      const freePrice = await db.addonPrice.create({ data: { ...addonPrice, validFrom: PLANNED_DATE, priceKop: 0n } });
+      const freeCost = await db.costPrice.create({ data: { ...cost, validFrom: PLANNED_DATE, costKop: 0n } });
+      expect([free.priceKop, freePrice.priceKop, freeCost.costKop]).toEqual([0n, 0n, 0n]);
+      await db.addonPrice.delete({ where: { id: freePrice.id } });
+      await db.costPrice.delete({ where: { id: freeCost.id } });
     });
 
     // D87: a planned price may go, one in force stays, even for the owner of the tables

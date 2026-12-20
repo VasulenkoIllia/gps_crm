@@ -183,15 +183,31 @@ describe("objects", () => {
       expect(response.body).toContain("Вкажіть дату встановлення трекера");
     });
 
+    // D96: the form asks the day of the status alone, and the other two dates follow it
+    it("connects an object and puts its tracker on the day of its status when both dates are left out", async () => {
+      const id = await client.createObject({ statusFrom: WEEK_AGO, connectedOn: undefined, installedOn: undefined });
+
+      expect(await client.objectCard(id)).toMatchObject({
+        statusFrom: WEEK_AGO,
+        connectedOn: WEEK_AGO,
+        device: { installedOn: WEEK_AGO },
+        sim: { installedOn: WEEK_AGO },
+      });
+    });
+
     it("gives an object a tariff of any program from a date, on the tariff of the client before it", async () => {
       const place = await createPlace(client, "Програма 2", "Сервер 2");
       const tariffId = await createTariff(client, place, { name: "Тариф 2" });
 
       const id = await client.createObject({
         ownTariff: { programId: place.programId, tariffId, validFrom: NEXT_MONTH },
+        serverId: place.serverId,
       });
 
       expect(await client.objectCard(id)).toMatchObject({
+        // D96, Д6: the row holds the newest version, so the server is already one of the program planned
+        serverId: place.serverId,
+        serverName: "Сервер 2",
         tariff: { tariffId: client.tariffId, isOwn: false },
         nextTariff: {
           tariffId,
@@ -213,10 +229,43 @@ describe("objects", () => {
       const place = await createPlace(client, "Програма 2", "Сервер 2");
       const tariffId = await createTariff(client, place, { name: "Тариф 2" });
 
-      await client.createObject({ ownTariff: { programId: place.programId, tariffId, validFrom: MONTH_AGO } });
+      await client.createObject({
+        ownTariff: { programId: place.programId, tariffId, validFrom: MONTH_AGO },
+        serverId: place.serverId,
+      });
 
       const tariff = await owner.tariff.findUniqueOrThrow({ where: { id: tariffId } });
       expect(tariff.selectedAt).not.toBeNull();
+    });
+
+    // D96, Д6: the server is the object's, one of the program it stands in
+    it("puts an object on the server named, and refuses one of another program or none", async () => {
+      const second = await client.create("/servers", { programId: client.place.programId, name: "Сервер 2" });
+      const other = await createPlace(client, "Програма 2", "Сервер 3");
+
+      const id = await client.createObject({ serverId: second });
+      const foreign = await client.call("POST", "/objects", client.objectForm({ serverId: other.serverId }));
+      const without = await client.call("POST", "/objects", client.objectForm({ serverId: undefined }));
+
+      expect(await client.objectCard(id)).toMatchObject({ serverId: second, serverName: "Сервер 2" });
+      const [created] = await client.journal("object.created");
+      expect(created?.details).toEqual(expect.arrayContaining([{ field: "server", value: "Сервер 2" }]));
+      expect(foreign.statusCode).toBe(422);
+      expect(foreign.json()).toMatchObject({
+        code: "server_not_in_program",
+        fieldErrors: { serverId: "Оберіть сервер програми Програма 1" },
+      });
+      expect(without.statusCode).toBe(400);
+      expect(without.json()).toMatchObject({ fieldErrors: { serverId: "Оберіть сервер" } });
+    });
+
+    it("refuses a deactivated server", async () => {
+      await client.post(`/servers/${client.place.serverId}/deactivate`);
+
+      const refused = await client.call("POST", "/objects", client.objectForm());
+
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json()).toMatchObject({ code: "server_unavailable", fieldErrors: { serverId: "Оберіть сервер" } });
     });
 
     it("refuses a tariff outside the named program", async () => {
@@ -310,6 +359,7 @@ describe("objects", () => {
       await client.createObject({
         name: "Своя",
         ownTariff: { programId: place.programId, tariffId, validFrom: MONTH_AGO },
+        serverId: place.serverId,
         device: { imei: nextImei(), modelId },
       });
       await client.createObject({

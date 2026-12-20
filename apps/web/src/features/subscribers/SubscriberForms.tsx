@@ -33,7 +33,7 @@ import {
   SUBSCRIBERS_KEY,
   updateSubscriber,
 } from "./subscribers.api";
-import { TariffFields } from "./TariffFields";
+import { ServerField, TariffFields } from "./TariffFields";
 
 const ANSWER_FIELDS = { discountKop: "discount" };
 
@@ -79,6 +79,26 @@ interface TariffValues {
   programId: string;
   tariffId: string;
   validFrom: string;
+  serverId?: string;
+}
+
+const OBJECTS_SERVER_NOTE = "Об'єкти клієнта на його тарифі перейдуть на цей сервер нової програми";
+
+// D96, Д6: a tariff of another program takes the client's objects to a server of it. A client without live objects
+// may leave it out; the server still asks for one if an archived object would move.
+function ObjectsServerField({ card, open }: Pick<CardFormProps, "card" | "open">) {
+  const programId = Form.useWatch("programId") as string | undefined;
+  if (!programId || programId === card.programId) return null;
+  const liveObjects = card.objectsActive + card.objectsSuspended + card.objectsRepair + card.objectsDisconnected;
+  return (
+    <ServerField
+      open={open}
+      programId={programId}
+      label="Сервер об'єктів"
+      extra={OBJECTS_SERVER_NOTE}
+      isRequired={liveObjects > 0}
+    />
+  );
 }
 
 export function TariffChangeModal({ card, open, onClose }: CardFormProps) {
@@ -91,10 +111,17 @@ export function TariffChangeModal({ card, open, onClose }: CardFormProps) {
   const { current, next, earlier } = tariffVersionsOf(card.tariffHistory, todayKyiv());
 
   return (
-    <FormModal {...save.modal} title="Змінити тариф" open={open} onSubmit={(values) => save.submit(values)}>
+    <FormModal
+      {...save.modal}
+      title="Змінити тариф"
+      open={open}
+      onSubmit={({ serverId, ...values }) =>
+        save.submit(values.programId !== card.programId && serverId ? { ...values, serverId } : values)
+      }
+    >
       <FactList
         items={[
-          { label: "Зараз", value: current ? `${current.tariffName}, ${current.serverName}` : <EmptyValue /> },
+          { label: "Зараз", value: current ? tariffVersionText(current) : <EmptyValue /> },
           ...(current ? [{ label: "Діє з", value: <DateText value={current.validFrom} /> }] : []),
           ...(next
             ? [
@@ -102,7 +129,7 @@ export function TariffChangeModal({ card, open, onClose }: CardFormProps) {
                   label: "Заплановано",
                   value: (
                     <>
-                      {next.tariffName}, {next.serverName} з <DateText value={next.validFrom} />
+                      {tariffVersionText(next)} з <DateText value={next.validFrom} />
                     </>
                   ),
                 },
@@ -113,14 +140,14 @@ export function TariffChangeModal({ card, open, onClose }: CardFormProps) {
       {/* D93, К7: one change is planned at a time */}
       {next && <p className="form-note">Нова зміна замінить заплановану.</p>}
       <TariffFields open={open} dateName="validFrom" initial={{ programId: card.programId }} />
+      <ObjectsServerField card={card} open={open} />
       {earlier.length > 0 && (
         <>
           <h3 className="form-section-title">Попередні версії</h3>
           <ul className="duplicates-list">
             {earlier.map((period) => (
               <li key={period.id}>
-                {period.tariffName}, {period.serverName}: <DateText value={period.validFrom} /> -{" "}
-                <DateText value={period.validTo} />
+                {tariffVersionText(period)}: <DateText value={period.validFrom} /> - <DateText value={period.validTo} />
               </li>
             ))}
           </ul>
@@ -154,7 +181,7 @@ export function TariffDateModal({ card, open, onClose }: CardFormProps) {
       />
       <p className="form-note">
         Тариф лишається той самий, змінюється лише день, з якого він діє.
-        {hasPlanned && " Дату запланованої зміни змінює «Змінити тариф»."}
+        {hasPlanned && " Дату запланованої зміни змінює пункт «Тариф» у меню «Змінити»."}
       </p>
       <Form.Item
         label="Нова дата"

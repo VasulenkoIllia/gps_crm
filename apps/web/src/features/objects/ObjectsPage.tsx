@@ -19,13 +19,13 @@ import {
 import { ExportButton } from "../exports/ExportButton";
 import { useListColumns } from "../list-layouts/useListColumns";
 import { useReferenceOptions } from "../references/references.api";
-import { tariffLabel, useManagerOptions } from "../subscribers/subscriber-form";
+import { tariffFilterLabel, useManagerOptions } from "../subscribers/subscriber-form";
 import { SubscriberFilter } from "../subscribers/SubscriberFilter";
 import { OBJECT_COLUMNS } from "./object-columns";
 import { ObjectCreateDrawer } from "./ObjectCreateDrawer";
 import { fetchObjectCount, fetchObjects, OBJECT_FILTER_KEYS, OBJECTS_KEY, type ObjectFilters } from "./objects.api";
 
-const SEARCH_HINT = "Назва, IMEI, ICCID, номер SIM, клієнт";
+const SEARCH_HINT = "Назва, IMEI, ICCID, SN, SIM, клієнт";
 const STATUS_OPTIONS = Object.entries(OBJECT_STATUS_META).map(([value, { label }]) => ({ value, label }));
 
 interface ListFiltersProps {
@@ -42,7 +42,7 @@ function ReferenceFilters({ filters, onChange }: Pick<ListFiltersProps, "filters
   const models = useReferenceOptions("tracker-models", true);
   const addons = useReferenceOptions("addons", true);
   const tariffOptions = useMemo(
-    () => (tariffs.items ?? []).map((tariff) => ({ value: tariff.id, label: tariffLabel(tariff) })),
+    () => (tariffs.items ?? []).map((tariff) => ({ value: tariff.id, label: tariffFilterLabel(tariff) })),
     [tariffs.items],
   );
   return (

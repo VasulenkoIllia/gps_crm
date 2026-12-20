@@ -127,7 +127,7 @@ export function SimForm({ row, open, onClose }: RowFormProps<SimRow>) {
       }}
     >
       <NumberHint result={found} />
-      <Form.Item label="ICCID" name="iccid" required initialValue={row?.iccid} rules={[zodRule(iccidSchema)]}>
+      <Form.Item label="ICCID або SN" name="iccid" required initialValue={row?.iccid} rules={[zodRule(iccidSchema)]}>
         <Input autoFocus inputMode="numeric" />
       </Form.Item>
       <SimDetailFields open={open} initial={row ?? undefined} />

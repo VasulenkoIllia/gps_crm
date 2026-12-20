@@ -1,10 +1,25 @@
 import { z } from "zod";
 import { blankToNull, spacesToNull } from "./contacts.ts";
 import { dateText } from "./dates.ts";
-import { deviceChoiceSchema, pastDateSchema, sensorChoiceSchema, simChoiceSchema } from "./equipment.ts";
+import {
+  clientSimSchema,
+  deviceChoiceSchema,
+  pastDateSchema,
+  refineSimSource,
+  sensorChoiceSchema,
+  simChoiceSchema,
+} from "./equipment.ts";
 import { decodeListCursor, listCursorSchema } from "./list-cursor.ts";
 import { isLivePeriod, periodOn, type DatedPeriod } from "./periods.ts";
-import { BILLING_MODELS, emptyToNull, noteTextSchema, pageOf, versionField, type BillingModel } from "./references.ts";
+import {
+  BILLING_MODELS,
+  emptyToNull,
+  noteTextSchema,
+  pageOf,
+  serverIdSchema,
+  versionField,
+  type BillingModel,
+} from "./references.ts";
 import { SORT_ORDERS, subscriberCountSchema, tariffValidFromSchema } from "./subscribers.ts";
 import type { StatusMeta } from "./users.ts";
 
@@ -26,6 +41,8 @@ const TARIFF_TEXT = "Оберіть тариф";
 const STATUS_TEXT = "Оберіть статус";
 const STATUS_DATE_TEXT = "Статус не може діяти раніше дати підключення";
 const INSTALLED_DATE_TEXT = "Дата встановлення раніше дати підключення";
+const INSTALLED_ACTIVE_DATE_TEXT = "Дата встановлення раніше дати «Активний з»";
+const CONNECTED_TEXT = "Вкажіть дату підключення";
 const TERMS_TEXT = "Вкажіть, що змінюється";
 const PAYER_DATE_TEXT = "Для платника оберіть сьогодні або минулу дату";
 const SIM_CHOICE_TEXT = "Оберіть нову SIM або перенесіть стару";
@@ -89,17 +106,23 @@ export const objectCreateSchema = z
     status: z.enum(OBJECT_STATUS_KEYS, { error: STATUS_TEXT }),
     statusFrom: pastDateSchema,
     disconnectReasonId: optionalId.optional(),
-    connectedOn: pastDateSchema,
+    // D96: left out (an active object only), the object is connected the day of its status and the tracker went on then
+    connectedOn: pastDateSchema.nullish(),
     device: deviceChoiceSchema,
-    installedOn: installedOnSchema,
+    installedOn: installedOnSchema.nullish(),
     contractorId: optionalId.optional(),
-    sim: simChoiceSchema,
+    // О6 of D96: a SIM of ours or of the client
+    sim: simChoiceSchema.optional(),
+    clientSim: clientSimSchema.optional(),
     payerId: z.uuid(PAYER_TEXT),
+    // D96, Д6: a server of the program the object stands in, its own tariff's if it has one
+    serverId: serverIdSchema,
     ownTariff: z.strictObject({ ...ownTariffFields, validFrom: tariffValidFromSchema }).optional(),
     addons: z.array(addonStartSchema).max(ADDONS_MAX).default([]),
     sensors: z.array(sensorStartSchema).max(SENSORS_MAX).default([]),
     note: noteTextSchema.nullish().transform(emptyToNull),
   })
+  .superRefine(refineSimSource)
   .superRefine((input, context) => {
     if (input.status === "disconnected" && !input.disconnectReasonId) {
       context.addIssue({ code: "custom", path: ["disconnectReasonId"], message: REASON_TEXT });
@@ -107,15 +130,25 @@ export const objectCreateSchema = z
     if (input.status !== "disconnected" && input.disconnectReasonId) {
       context.addIssue({ code: "custom", path: ["disconnectReasonId"], message: REASON_ONLY_TEXT });
     }
-    if (input.statusFrom && input.statusFrom < input.connectedOn) {
+    // D96: only an active object may leave it out; a suspended, repaired or disconnected one was connected before
+    if (input.status !== "active" && !input.connectedOn) {
+      context.addIssue({ code: "custom", path: ["connectedOn"], message: CONNECTED_TEXT });
+    }
+    const connectedOn = input.connectedOn ?? input.statusFrom;
+    if (input.statusFrom && input.statusFrom < connectedOn) {
       context.addIssue({ code: "custom", path: ["statusFrom"], message: STATUS_DATE_TEXT });
     }
-    if (input.installedOn && input.installedOn < input.connectedOn) {
-      context.addIssue({ code: "custom", path: ["installedOn"], message: INSTALLED_DATE_TEXT });
+    if (input.installedOn && input.installedOn < connectedOn) {
+      const message = input.connectedOn ? INSTALLED_DATE_TEXT : INSTALLED_ACTIVE_DATE_TEXT;
+      context.addIssue({ code: "custom", path: ["installedOn"], message });
     }
     if (hasRepeatedAddon(input.addons)) {
       context.addIssue({ code: "custom", path: ["addons"], message: ADDON_TWICE_TEXT });
     }
+  })
+  .transform(({ connectedOn, installedOn, ...input }) => {
+    const connected = connectedOn ?? input.statusFrom;
+    return { ...input, connectedOn: connected, installedOn: installedOn ?? connected };
   });
 export type ObjectCreate = z.infer<typeof objectCreateSchema>;
 
@@ -187,6 +220,8 @@ export const objectTermsChangeSchema = z
     validFrom: tariffValidFromSchema,
     payerId: z.uuid(PAYER_TEXT).optional(),
     ownTariff: z.strictObject(ownTariffFields).nullable().optional(),
+    // D96, Д6: asked only when the tariff takes the object to another program, as the server must be one of it
+    serverId: serverIdSchema.optional(),
   })
   .superRefine((input, context) => {
     if (input.payerId === undefined && input.ownTariff === undefined) {
@@ -197,6 +232,10 @@ export const objectTermsChangeSchema = z
     }
   });
 export type ObjectTermsChange = z.infer<typeof objectTermsChangeSchema>;
+
+// D96, Д6: the server of an object changes on its own, with no date: it has no history, the journal keeps the change
+export const objectServerChangeSchema = z.strictObject({ serverId: serverIdSchema });
+export type ObjectServerChange = z.infer<typeof objectServerChangeSchema>;
 
 export const OBJECT_ADDON_ACTIONS = { connect: "Підключити", disconnect: "Відключити" } as const;
 export type ObjectAddonAction = keyof typeof OBJECT_ADDON_ACTIONS;
@@ -216,19 +255,24 @@ export const replaceDeviceSchema = z
     oldState: z.enum(OLD_DEVICE_STATE_KEYS).default("removed"),
     moveSim: z.boolean(),
     sim: simChoiceSchema.optional(),
+    clientSim: clientSimSchema.optional(),
   })
   .superRefine((input, context) => {
-    if (input.moveSim === Boolean(input.sim)) {
+    // One of the three: the SIM goes on with the new tracker, ours or the client's (О6), or another takes its place
+    if ([input.moveSim, Boolean(input.sim), Boolean(input.clientSim)].filter(Boolean).length !== 1) {
       context.addIssue({ code: "custom", path: ["sim"], message: SIM_CHOICE_TEXT });
     }
   });
 export type ReplaceDevice = z.infer<typeof replaceDeviceSchema>;
 
-export const replaceSimSchema = z.strictObject({
-  sim: simChoiceSchema,
-  installedOn: pastDateSchema,
-  contractorId: optionalId.optional(),
-});
+export const replaceSimSchema = z
+  .strictObject({
+    sim: simChoiceSchema.optional(),
+    clientSim: clientSimSchema.optional(),
+    installedOn: pastDateSchema,
+    contractorId: optionalId.optional(),
+  })
+  .superRefine(refineSimSource);
 export type ReplaceSim = z.infer<typeof replaceSimSchema>;
 
 export const addSensorSchema = z.strictObject({
@@ -310,7 +354,6 @@ const tariffFactSchema = z.strictObject({
   tariffName: z.string(),
   programId: z.string(),
   programName: z.string(),
-  serverName: z.string(),
   // The period and the price of a tariff are frozen once it is taken (П9): a planned one reads in full, as on the client
   billingModel: z.enum(Object.keys(BILLING_MODELS) as [BillingModel, ...BillingModel[]]),
   priceKop: z.number(),
@@ -327,11 +370,16 @@ export const objectCardSchema = z.strictObject({
   subscriberId: z.string(),
   subscriberCode: z.string(),
   subscriberName: z.string(),
+  // D96, Д6: back on the client's tariff an object stands in the client's program, and wants a server of it if that is another
+  subscriberProgramId: z.string(),
   status: z.enum(OBJECT_STATUS_KEYS),
   statusFrom: z.string(),
   connectedOn: z.string(),
   disconnectedOn: z.string().nullable(),
   disconnectReasonName: z.string().nullable(),
+  // The object's own, not the tariff's (D96, Д6): with a program planned ahead, already a server of that program
+  serverId: z.string(),
+  serverName: z.string(),
   // What holds today, whatever the date of a version planned on top of it (D70)
   tariff: tariffFactSchema,
   nextTariff: z.strictObject({ ...tariffFactSchema.shape, validFrom: z.string() }).nullable(),
@@ -352,6 +400,8 @@ export const objectCardSchema = z.strictObject({
       ...installedFields,
     })
     .nullable(),
+  // О6 of D96: no record of ours, so no ICCID, operator or date of its own
+  clientSim: z.strictObject({ msisdn: z.string().nullable() }).nullable(),
   sensors: z.array(z.strictObject({ id: z.string(), serialNo: z.string(), ...installedFields })),
   note: z.string().nullable(),
   createdAt: z.string(),
