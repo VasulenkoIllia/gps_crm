@@ -320,6 +320,27 @@ describe("schema invariants", () => {
     await expect(attempt).rejects.toThrow(/users_email_lowercase/);
   });
 
+  // О4 of D96: the SN of the client's register or an ICCID, and nothing between, the same as iccidSchema
+  it("keeps the number of a SIM an SN of 12-13 digits or an ICCID of 19-20, whoever writes it", async () => {
+    const lengths = Array.from({ length: 11 }, (_, index) => index + 11);
+    const numberOf = (length: number) => "999".padEnd(length, "0");
+    const taken = [12, 13, 19, 20].map(numberOf);
+    const refused = lengths.map(numberOf).filter((iccid) => !taken.includes(iccid));
+    const insert = (iccid: string) => db.sim.create({ data: { iccid, iccidRev: [...iccid].reverse().join("") } });
+    // At the start as well: a run that failed halfway leaves its rows behind
+    const clear = () => db.sim.deleteMany({ where: { iccid: { in: taken } } });
+    await clear();
+    for (const iccid of [...refused, "99900000000a", `${numberOf(12)}\n`]) {
+      await expect(insert(iccid)).rejects.toThrow(/sims_iccid_format/);
+    }
+
+    try {
+      for (const iccid of taken) await insert(iccid);
+    } finally {
+      await clear();
+    }
+  });
+
   describe("the references, whoever writes the row", () => {
     const NAME_PREFIX = "invariants";
 

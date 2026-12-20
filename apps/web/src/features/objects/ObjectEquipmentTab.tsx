@@ -43,7 +43,7 @@ function deviceFacts(device: NonNullable<ObjectCard["device"]>): Fact[] {
 
 function simFacts(sim: NonNullable<ObjectCard["sim"]>): Fact[] {
   return [
-    { label: "ICCID", value: <DigitsText value={sim.iccid} /> },
+    { label: "ICCID або SN", value: <DigitsText value={sim.iccid} /> },
     { label: "Номер", value: <Phone value={sim.msisdn} /> },
     { label: "Оператор", value: sim.operatorName ?? <EmptyValue /> },
     { label: "Тариф оператора", value: sim.planName ?? <EmptyValue /> },

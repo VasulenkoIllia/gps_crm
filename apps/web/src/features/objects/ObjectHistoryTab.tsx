@@ -58,7 +58,7 @@ const DEVICE_COLUMNS: DataTableColumn<ObjectHistory["devices"][number]>[] = [
 ];
 
 const SIM_COLUMNS: DataTableColumn<ObjectHistory["sims"][number]>[] = [
-  { title: "ICCID", dataIndex: "iccid" },
+  { title: "ICCID або SN", dataIndex: "iccid" },
   { title: "У трекері", dataIndex: "imei" },
   FROM_COLUMN,
   TO_COLUMN,

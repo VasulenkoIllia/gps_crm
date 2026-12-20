@@ -34,7 +34,7 @@ function deviceFacts(card: DeviceCard): Fact[] {
 
 function simFacts(card: SimCard): Fact[] {
   return [
-    { label: "ICCID", value: <DigitsText value={card.iccid} /> },
+    { label: "ICCID або SN", value: <DigitsText value={card.iccid} /> },
     { label: "Номер", value: <Phone value={card.msisdn} /> },
     { label: "Оператор", value: card.operatorName ?? <EmptyValue /> },
     { label: "Тариф оператора", value: card.planName ?? <EmptyValue /> },

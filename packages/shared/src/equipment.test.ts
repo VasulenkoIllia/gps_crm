@@ -55,6 +55,18 @@ describe("number schemas", () => {
     expect(iccidSchema.safeParse("8938012345678901234").success).toBe(true);
     expect(iccidSchema.safeParse("89380123456789012345").success).toBe(true);
     expect(iccidSchema.safeParse("893801234567890123").success).toBe(false);
+    expect(iccidSchema.safeParse("893801234567890123456").success).toBe(false);
+  });
+
+  // О4 of D96: the SN of the client's register in the same field, and nothing between the two
+  it("takes an SN of 12 or 13 digits, however it was typed, and no length between an SN and an ICCID", () => {
+    expect(iccidSchema.parse("1630 0123-4567")).toBe("163001234567");
+    expect(iccidSchema.safeParse("1120512345678").success).toBe(true);
+    expect(iccidSchema.safeParse("16300123456").success).toBe(false);
+    expect(iccidSchema.safeParse("16300123456x").success).toBe(false);
+    for (const length of [14, 15, 18]) {
+      expect(iccidSchema.safeParse("1".repeat(length)).success).toBe(false);
+    }
   });
 });
 

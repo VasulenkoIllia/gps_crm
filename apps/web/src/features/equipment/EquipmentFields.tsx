@@ -183,7 +183,7 @@ export function SimChoiceFields({ open, isForNewObject = false }: ChoiceFieldsPr
   return (
     <>
       <NumberHint result={found} isForInstallation />
-      <Form.Item label="ICCID" name={[SIM, "iccid"]} required rules={[zodRule(iccidSchema)]}>
+      <Form.Item label="ICCID або SN" name={[SIM, "iccid"]} required rules={[zodRule(iccidSchema)]}>
         <NumberField name="free-sims" isDigits search={searchFreeSims} />
       </Form.Item>
       {!isFreeRecord(found) && <SimDetailFields open={open} prefix={[SIM]} isRequired={isForNewObject} />}

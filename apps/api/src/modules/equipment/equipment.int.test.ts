@@ -17,6 +17,7 @@ import { items, withoutPermission } from "../../test-references.js";
 const UNKNOWN_ID = "019a0000-0000-7000-8000-000000000000";
 const VALID_IMEI = "490154203237518";
 const WRONG_CHECK_DIGIT = "490154203237519";
+const SIM_SN = "163001234567";
 
 describe("equipment", () => {
   const owner: DbClient = connectTestDatabase();
@@ -160,11 +161,28 @@ describe("equipment", () => {
       const sameIccid = await client.call("POST", "/sims", { iccid });
       const sameNumber = await client.call("POST", "/sims", { iccid: nextIccid(), msisdn: "0671234567" });
 
-      expect(sameIccid.json()).toMatchObject({ code: "iccid_taken" });
+      expect(sameIccid.json()).toMatchObject({
+        code: "iccid_taken",
+        fieldErrors: { iccid: "SIM з таким ICCID чи SN уже є" },
+      });
       expect(sameNumber.json()).toMatchObject({
         code: "msisdn_taken",
         fieldErrors: { msisdn: "Цей номер уже в іншої SIM" },
       });
+    });
+
+    // О4 of D96: the client's register keeps the serial number where there is no ICCID
+    it("takes a SIM by the SN of 12 or 13 digits, once, and refuses an IMEI typed as its number", async () => {
+      const id = await registerSim({ iccid: SIM_SN });
+      await registerSim({ iccid: `${SIM_SN}9` });
+
+      const same = await client.call("POST", "/sims", { iccid: SIM_SN });
+      const imei = await client.call("POST", "/sims", { iccid: VALID_IMEI });
+
+      expect(await simCard(id)).toMatchObject({ iccid: SIM_SN });
+      expect(same.json()).toMatchObject({ code: "iccid_taken" });
+      expect(imei.statusCode).toBe(400);
+      expect(imei.body).toContain("Вкажіть SN (12-13 цифр) або ICCID (19-20 цифр)");
     });
 
     it("takes a sensor by its serial number, once", async () => {
@@ -341,6 +359,12 @@ describe("equipment", () => {
     it("takes half a number as not valid yet", async () => {
       expect(await check("/devices/imei-check?value=123")).toMatchObject({ isValid: false, isFree: false });
       expect(await check("/sims/iccid-check?value=123")).toMatchObject({ isValid: false, isFree: false });
+    });
+
+    // О4 of D96
+    it("takes the SN of a SIM as a number, and an IMEI typed there as none", async () => {
+      expect(await check(`/sims/iccid-check?value=${SIM_SN}`)).toMatchObject({ isValid: true, isFree: true });
+      expect(await check(`/sims/iccid-check?value=${VALID_IMEI}`)).toMatchObject({ isValid: false, isFree: false });
     });
 
     it("names the tracker a SIM stands in", async () => {

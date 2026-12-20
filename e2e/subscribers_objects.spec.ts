@@ -40,6 +40,9 @@ const NEW_IMEI = "356938035643817";
 const SPARE_IMEI = "356938035643825";
 const ICCID = "8938003990000000011";
 const NEW_ICCID = "8938003990000000029";
+// О4 (D96): the serial number of a SIM from the client's register, where it has no ICCID
+const SIM_SN = "163001234567";
+const SIM_NUMBER_TEXT = "Вкажіть SN (12-13 цифр) або ICCID (19-20 цифр)";
 const SIM_PHONE = "+380671234567";
 const SENSOR = "SENSOR-1";
 
@@ -53,7 +56,7 @@ const NEW_OBJECT_LABELS = [
   "Назва",
   "Модель",
   "IMEI",
-  "ICCID",
+  "ICCID або SN",
   "Номер",
   "Оператор",
   "Тариф оператора",
@@ -87,7 +90,7 @@ async function fillNewObject(page: Page, { name, imei, iccid, hasExtraDates }: N
   const form = page.getByRole("dialog");
   if (name) await form.getByLabel("Назва").fill(name);
   await form.getByLabel("IMEI").fill(imei);
-  await form.getByLabel("ICCID").fill(iccid);
+  await form.getByLabel("ICCID або SN").fill(iccid);
   // The day of a status reads as the status: «Активний з» for a new object
   await typeDate(page, "Активний з", shownDate(MONTH_AGO));
   if (hasExtraDates) {
@@ -393,7 +396,7 @@ test.describe.serial("the objects and the equipment", () => {
   test("a SIM and a sensor change on the tab of the equipment", async ({ page }) => {
     await openObject(page, OBJECT);
     await page.getByRole("button", { name: "Замінити SIM" }).click();
-    await page.getByRole("dialog").getByLabel("ICCID").fill(NEW_ICCID);
+    await page.getByRole("dialog").getByLabel("ICCID або SN").fill(NEW_ICCID);
     await save(page);
     await expect(page.getByRole("main")).toContainText(NEW_ICCID);
 
@@ -442,13 +445,15 @@ test.describe.serial("the objects and the equipment", () => {
     const form = page.getByRole("dialog");
     await form.getByLabel("IMEI").fill(SPARE_IMEI);
     await pick(page, "Модель", MODEL);
-    await form.getByLabel("ICCID").fill(ICCID);
+    await form.getByLabel("ICCID або SN").fill(ICCID);
     await save(page);
     await changeStatus(page, "Активний", TODAY);
     await expect(page.getByRole("main")).toContainText(SPARE_IMEI);
   });
 
-  test("a second object of the same day is typed without starting over, and goes by its IMEI", async ({ page }) => {
+  test("a second object of the same day is typed without starting over, with the SN of its SIM, and goes by its IMEI", async ({
+    page,
+  }) => {
     await page.goto("/objects");
     await page.getByRole("button", { name: "Новий об'єкт" }).click();
     const form = page.getByRole("dialog");
@@ -456,12 +461,16 @@ test.describe.serial("the objects and the equipment", () => {
     await form.getByLabel("Клієнт").click();
     await form.getByLabel("Клієнт").fill(CLIENT);
     await page.getByRole("option", { name: new RegExp(CLIENT) }).click();
-    await fillNewObject(page, { name: null, imei: SECOND_IMEI, iccid: "8938003990000000037", hasExtraDates: false });
+    // О4 (D96): an IMEI typed as the number of the SIM is refused
+    await fillNewObject(page, { name: null, imei: SECOND_IMEI, iccid: SECOND_IMEI, hasExtraDates: false });
     // О2: a new tracker wants its model, a new SIM its operator and plan
     await pressInForm(page, "Створити й додати ще");
-    for (const text of ["Оберіть модель трекера", "Оберіть оператора", "Оберіть тариф оператора"]) {
+    for (const text of ["Оберіть модель трекера", SIM_NUMBER_TEXT, "Оберіть оператора", "Оберіть тариф оператора"]) {
       await expect(form.getByText(text, { exact: true })).toBeVisible();
     }
+    // and the SN of the client's register taken
+    await form.getByLabel("ICCID або SN").fill(SIM_SN);
+    await expect(form.getByText(SIM_NUMBER_TEXT, { exact: true })).toHaveCount(0);
     await pick(page, "Модель", MODEL);
     await pick(page, OPERATOR_FIELD, OPERATOR);
     await pick(page, "Тариф оператора", PLAN);
@@ -472,9 +481,11 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(form).toContainText(CLIENT);
     await expect(form).toContainText(CONTRACTOR);
     await form.getByRole("button", { name: "Скасувати" }).click();
-    await page.getByLabel("Пошук", { exact: true }).fill(SECOND_IMEI);
+    // Found by the SN as by an ICCID
+    await page.getByLabel("Пошук", { exact: true }).fill(SIM_SN);
     await page.getByRole("row", { name: new RegExp(SECOND_IMEI) }).click();
     await expect(page.getByRole("heading", { name: SECOND_IMEI, exact: true })).toBeVisible();
+    await expect(page.getByRole("main")).toContainText(SIM_SN);
     // D96: both dates left out, the object is connected on the day of its status
     const connected = page.locator(".fact-row").filter({ has: page.getByText("Дата підключення", { exact: true }) });
     await expect(connected).toContainText(shownDate(MONTH_AGO));

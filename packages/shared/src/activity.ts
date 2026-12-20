@@ -254,7 +254,7 @@ export const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   imei: "IMEI",
   model: "Модель трекера",
   ownership: "Власність",
-  iccid: "ICCID",
+  iccid: "ICCID або SN",
   msisdn: "Номер SIM",
   plan: "Тариф оператора",
   serialNo: "Серійний номер",

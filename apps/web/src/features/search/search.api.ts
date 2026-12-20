@@ -72,7 +72,7 @@ const LINES = {
   sims: (row: SimHit): SearchLine => ({
     key: row.id,
     to: row.objectId ? `/objects/${row.objectId}` : `/equipment${queryOf({ tab: "sims", q: row.iccid })}`,
-    title: `ICCID ${row.iccid}`,
+    title: `SIM ${row.iccid}`,
     meta: join(row.msisdn, row.objectName ?? "не встановлена"),
     isArchived: row.isArchived,
   }),

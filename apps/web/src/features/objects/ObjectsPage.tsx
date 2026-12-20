@@ -25,7 +25,7 @@ import { OBJECT_COLUMNS } from "./object-columns";
 import { ObjectCreateDrawer } from "./ObjectCreateDrawer";
 import { fetchObjectCount, fetchObjects, OBJECT_FILTER_KEYS, OBJECTS_KEY, type ObjectFilters } from "./objects.api";
 
-const SEARCH_HINT = "Назва, IMEI, ICCID, номер SIM, клієнт";
+const SEARCH_HINT = "Назва, IMEI, ICCID, SN, SIM, клієнт";
 const STATUS_OPTIONS = Object.entries(OBJECT_STATUS_META).map(([value, { label }]) => ({ value, label }));
 
 interface ListFiltersProps {

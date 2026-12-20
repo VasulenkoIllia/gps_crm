@@ -53,15 +53,15 @@ function serialTaken(holder: repo.SensorRow | null): AppError {
   return new AppError(409, "serial_taken", message, { serialNo: message });
 }
 
-// An insert or a write refused by a unique column: only the ICCID or the number can be behind it
+// An insert or a write refused by a unique column: only the ICCID (or SN) or the number can be behind it
 export async function simConflict(tx: DbOrTx, { iccid }: { iccid: string }, prefix = ""): Promise<AppError> {
   const holder = await repo.findSimByIccid(tx, iccid);
   if (holder?.archivedAt) {
-    const message = "SIM з таким ICCID є в архіві: відновіть її";
+    const message = "SIM з таким ICCID чи SN є в архіві: відновіть її";
     return new AppError(409, "iccid_taken", message, { [`${prefix}iccid`]: message });
   }
   if (holder) {
-    const message = "SIM з таким ICCID уже є";
+    const message = "SIM з таким ICCID чи SN уже є";
     return new AppError(409, "iccid_taken", message, { [`${prefix}iccid`]: message });
   }
   const message = "Цей номер уже в іншої SIM";

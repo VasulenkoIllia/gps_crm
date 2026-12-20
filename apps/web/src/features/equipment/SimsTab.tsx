@@ -29,7 +29,7 @@ const nameOf = (row: SimRow) => row.iccid;
 function columnsOf(onOpen: (id: string) => void): DataTableColumn<SimRow>[] {
   return [
     {
-      title: "ICCID",
+      title: "ICCID або SN",
       key: "iccid",
       render: (_, row) => (
         <Button type="link" className="table-link" onClick={() => onOpen(row.id)}>
@@ -98,7 +98,7 @@ function SimFiltersBar({ filters, hasFilters, onChange, onReset }: SimFiltersBar
     >
       <SearchField
         label="Пошук"
-        placeholder="ICCID, номер або останні цифри"
+        placeholder="ICCID, SN, номер, останні цифри"
         value={filters.q}
         onChange={(value) => onChange("q", value)}
       />

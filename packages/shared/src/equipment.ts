@@ -6,7 +6,7 @@ import { phoneSchema } from "./phone.ts";
 import type { StatusMeta } from "./users.ts";
 
 const IMEI_TEXT = "IMEI складається з 15 цифр";
-const ICCID_TEXT = "ICCID складається з 19-20 цифр";
+const ICCID_TEXT = "Вкажіть SN (12-13 цифр) або ICCID (19-20 цифр)";
 const SERIAL_TEXT = "Вкажіть серійний номер";
 const SERIAL_MAX_LENGTH = 100;
 const SEARCH_MAX_LENGTH = 100;
@@ -17,7 +17,9 @@ const CHOICE_TEXT = "Оберіть зі списку або введіть но
 const FUTURE_DATE = "Дата не може бути пізнішою за сьогодні";
 const SEPARATORS = /[\s-]/g;
 const IMEI_DIGITS = /^\d{15}$/;
-const ICCID_DIGITS = /^\d{19,20}$/;
+// О4 of D96: the client's register keeps the serial number of a SIM (SN, 12-13 digits) where there is no ICCID
+// (19-20), in the one field. A length between them is an IMEI typed here by mistake or a digit slipped.
+const ICCID_DIGITS = /^(\d{12,13}|\d{19,20})$/;
 const LUHN_BASE = 10;
 const LUHN_DOUBLED_MAX = 9;
 
