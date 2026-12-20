@@ -102,20 +102,16 @@ describe("the form of a client", () => {
     expect(problemsOf({ payer: { paymentMethod: "iban" } })).toEqual({});
   });
 
-  it("asks for the identifier of the channel", () => {
-    const contact = { fullName: "Контакт", phone: "0671234567", channels: ["telegram"] };
-    expect(problemsOf({ contact })).toEqual({
-      "contact.telegramChatId": "Для каналу Telegram потрібен Chat ID з CRM",
-    });
+  // D96, К15: the first person may go without a chat, many clients have none in the CRM
+  it("takes the first person with a messenger channel and no chat", () => {
+    const contact = { fullName: "Контакт", phone: "0671234567", channels: ["telegram", "viber"] };
+    expect(problemsOf({ contact })).toEqual({});
   });
 
-  // D93, К10: the first person may have several channels, each asks for its own identifier
-  it("asks for the identifier of each channel of the first person", () => {
+  // D93, К10: the first person may have several channels, and the Email one asks for its address
+  it("asks for the address when Email is among the channels of the first person", () => {
     const contact = { fullName: "Контакт", phone: "0671234567", channels: ["email", "telegram"] };
-    expect(problemsOf({ contact })).toEqual({
-      "contact.telegramChatId": "Для каналу Telegram потрібен Chat ID з CRM",
-      "contact.email": "Для каналу Email вкажіть адресу",
-    });
+    expect(problemsOf({ contact })).toEqual({ "contact.email": "Для каналу Email вкажіть адресу" });
   });
 
   it("wants the link with its scheme", () => {

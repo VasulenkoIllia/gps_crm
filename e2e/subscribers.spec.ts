@@ -234,13 +234,12 @@ test.describe.serial("the clients", () => {
     ]);
     await form.getByLabel("ПІБ").fill("Другий Контакт");
     await form.getByLabel("Телефон", { exact: true }).fill("+380504445566");
-    // D93, К10: several channels at once, each asks for its own identifier
+    // D93, К10: several channels at once; of their identifiers only the address is a must (D96, К15)
     await form.getByRole("checkbox", { name: "Email" }).check();
     await form.getByRole("checkbox", { name: "Viber" }).check();
     await expect(form.getByRole("textbox", { name: "Email" })).toHaveAttribute("aria-required", "true");
-    await expect(form.getByLabel("Viber Chat ID")).toHaveAttribute("aria-required", "true");
+    await expect(form.getByLabel("Viber Chat ID")).not.toHaveAttribute("aria-required", "true");
     await form.getByRole("textbox", { name: "Email" }).fill("contact@example.test");
-    await form.getByLabel("Viber Chat ID").fill("viber-2");
     await save(page);
     await expect(page.getByRole("row", { name: /Другий Контакт/ })).toContainText("Viber, Email");
 

@@ -1,7 +1,7 @@
 import {
   CHANNELS_REQUIRED,
   CONTACT_CHANNELS,
-  channelRequirementText,
+  EMAIL_FOR_CHANNEL_REQUIRED,
   contactEmailSchema,
   contactNameSchema,
   optionalCrmUrlSchema,
@@ -35,58 +35,66 @@ interface ContactFieldsProps {
 }
 
 // A rule that reads the form, because it runs on a change of the channels, before the render that would hand it new ones
-function needsValueFor(channel: ContactChannel, channelsField: string[]): RuleRender {
+function needsEmail(channelsField: string[]): RuleRender {
   return ({ getFieldValue }) => ({
     validator: (_, value: unknown) => {
       const chosen = (getFieldValue(channelsField) as ContactChannel[] | undefined) ?? [];
-      if (!chosen.includes(channel) || value) return Promise.resolve();
-      return Promise.reject(new Error(channelRequirementText(channel)));
+      if (!chosen.includes("email") || value) return Promise.resolve();
+      return Promise.reject(new Error(EMAIL_FOR_CHANNEL_REQUIRED));
     },
   });
 }
 
-const CHANNEL_FIELDS = {
-  email: { name: "email", channel: "email", label: "Email", schema: contactEmailSchema, type: "email" },
-  telegram: {
-    name: "telegramChatId",
-    channel: "telegram",
-    label: "Telegram Chat ID",
-    schema: telegramChatIdSchema,
-    type: "text",
-  },
-  viber: { name: "viberChatId", channel: "viber", label: "Viber Chat ID", schema: viberChatIdSchema, type: "text" },
-} as const;
-
-interface ChannelValueProps {
-  field: (typeof CHANNEL_FIELDS)[ContactChannel];
+interface ContactFieldProps {
   prefix: string[];
   initial?: ContactInitial;
-  channels: ContactChannel[];
 }
 
-// П4: required at once for every chosen channel
-function ChannelValueField({ field, prefix, initial, channels }: ChannelValueProps) {
+// П4: required at once when the Email channel is chosen
+function EmailField({ prefix, initial, channels }: ContactFieldProps & { channels: ContactChannel[] }) {
   const channelsField = [...prefix, "channels"];
+  return (
+    <Form.Item
+      label="Email"
+      name={[...prefix, "email"]}
+      initialValue={initial?.email ?? undefined}
+      required={channels.includes("email")}
+      dependencies={[channelsField]}
+      validateFirst
+      rules={[needsEmail(channelsField), zodRule(contactEmailSchema.optional())]}
+    >
+      <Input type="email" autoComplete="off" />
+    </Form.Item>
+  );
+}
+
+const CHAT_FIELDS = {
+  telegram: { name: "telegramChatId", label: "Telegram Chat ID", schema: telegramChatIdSchema },
+  viber: { name: "viberChatId", label: "Viber Chat ID", schema: viberChatIdSchema },
+} as const;
+
+// П4 (D96, К15): a chat may stay empty even for a chosen channel, many clients have none in the CRM
+function ChatIdField({
+  field,
+  prefix,
+  initial,
+}: ContactFieldProps & { field: (typeof CHAT_FIELDS)[keyof typeof CHAT_FIELDS] }) {
   return (
     <Form.Item
       label={field.label}
       name={[...prefix, field.name]}
       initialValue={initial?.[field.name] ?? undefined}
-      required={channels.includes(field.channel)}
-      dependencies={[channelsField]}
-      validateFirst
-      rules={[needsValueFor(field.channel, channelsField), zodRule(field.schema.optional())]}
+      rules={[zodRule(field.schema.optional())]}
     >
-      <Input type={field.type} autoComplete="off" />
+      <Input autoComplete="off" />
     </Form.Item>
   );
 }
 
 // К10 (D93): the order the client asked for, the same in a new client and in a form of a contact
 export function ContactFields({ prefix = [], initial, hasSecondPhone = false }: ContactFieldsProps) {
-  // The first render has no watched value yet: the saved channels keep the marks of their identifiers from the start
+  // The first render has no watched value yet: a saved Email channel keeps the mark of its address from the start
   const channels = (Form.useWatch([...prefix, "channels"]) as ContactChannel[] | undefined) ?? initial?.channels ?? [];
-  const channelProps = { prefix, initial, channels };
   return (
     <>
       <Form.Item
@@ -117,7 +125,7 @@ export function ContactFields({ prefix = [], initial, hasSecondPhone = false }: 
           <Input inputMode="tel" autoComplete="off" />
         </Form.Item>
       )}
-      <ChannelValueField field={CHANNEL_FIELDS.email} {...channelProps} />
+      <EmailField prefix={prefix} initial={initial} channels={channels} />
       <Form.Item
         label="Посада"
         name={[...prefix, "position"]}
@@ -134,7 +142,7 @@ export function ContactFields({ prefix = [], initial, hasSecondPhone = false }: 
       >
         <Input autoComplete="off" placeholder="https://" />
       </Form.Item>
-      {/* D93, К10: several channels at once, each wants its own identifier */}
+      {/* D93, К10: several channels at once; of their identifiers only the address is a must (D96, К15) */}
       <Form.Item
         label="Канали повідомлень"
         name={[...prefix, "channels"]}
@@ -146,8 +154,8 @@ export function ContactFields({ prefix = [], initial, hasSecondPhone = false }: 
         {/* A group of boxes is no form control, so its label does not name it */}
         <Checkbox.Group options={CHANNEL_OPTIONS} aria-label="Канали повідомлень" className="channel-boxes" />
       </Form.Item>
-      <ChannelValueField field={CHANNEL_FIELDS.telegram} {...channelProps} />
-      <ChannelValueField field={CHANNEL_FIELDS.viber} {...channelProps} />
+      <ChatIdField field={CHAT_FIELDS.telegram} prefix={prefix} initial={initial} />
+      <ChatIdField field={CHAT_FIELDS.viber} prefix={prefix} initial={initial} />
     </>
   );
 }
