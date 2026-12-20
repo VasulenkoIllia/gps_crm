@@ -10,6 +10,7 @@ import {
   objectTariffOn,
   objectTermsChangeSchema,
   replaceDeviceSchema,
+  replaceSimSchema,
   workBeforeTrackerText,
 } from "./objects.ts";
 
@@ -38,6 +39,22 @@ describe("objectCreateSchema", () => {
   it("wants a server", () => {
     const { error } = objectCreateSchema.safeParse({ ...form, serverId: "" });
     expect(error?.issues.map(({ path, message }) => [path, message])).toEqual([[["serverId"], "Оберіть сервер"]]);
+  });
+
+  // О6 of D96: a SIM of the client's own, with its number at most, instead of one of ours
+  it("takes a SIM of the client in place of ours, never both and never none", () => {
+    const withoutSim = { ...form, sim: undefined };
+    expect(objectCreateSchema.parse({ ...withoutSim, clientSim: {} }).clientSim).toEqual({ msisdn: null });
+    expect(objectCreateSchema.parse({ ...withoutSim, clientSim: { msisdn: "" } }).clientSim).toEqual({ msisdn: null });
+    const numbered = objectCreateSchema.parse({ ...withoutSim, clientSim: { msisdn: "067 123 45 67" } });
+    expect(numbered.clientSim).toEqual({ msisdn: "+380671234567" });
+    expect(objectCreateSchema.safeParse({ ...withoutSim, clientSim: { msisdn: "12345" } }).success).toBe(false);
+    for (const input of [withoutSim, { ...form, clientSim: {} }]) {
+      const { error } = objectCreateSchema.safeParse(input);
+      expect(error?.issues.map(({ path, message }) => [path, message])).toEqual([
+        [["sim"], "Оберіть SIM-картку: нашу або SIM клієнта"],
+      ]);
+    }
   });
 
   it("takes an object without a name, and spaces as no name (О2)", () => {
@@ -179,6 +196,25 @@ describe("replaceDeviceSchema", () => {
     const sim = { simId: SOME_ID };
     expect(replaceDeviceSchema.safeParse({ ...change, moveSim: false, sim }).success).toBe(true);
     expect(replaceDeviceSchema.safeParse({ ...change, moveSim: true, sim }).success).toBe(false);
+  });
+
+  it("takes a SIM of the client as the one chosen (О6)", () => {
+    const clientSim = { msisdn: "+380671234567" };
+    expect(replaceDeviceSchema.safeParse({ ...change, moveSim: false, clientSim }).success).toBe(true);
+    expect(replaceDeviceSchema.safeParse({ ...change, moveSim: true, clientSim }).success).toBe(false);
+    const both = { ...change, moveSim: false, clientSim, sim: { simId: SOME_ID } };
+    expect(replaceDeviceSchema.safeParse(both).success).toBe(false);
+  });
+});
+
+describe("replaceSimSchema", () => {
+  const change = { installedOn: TODAY };
+
+  it("puts one of ours or one of the client in (О6)", () => {
+    expect(replaceSimSchema.safeParse({ ...change, sim: { simId: SOME_ID } }).success).toBe(true);
+    expect(replaceSimSchema.safeParse({ ...change, clientSim: {} }).success).toBe(true);
+    expect(replaceSimSchema.safeParse(change).success).toBe(false);
+    expect(replaceSimSchema.safeParse({ ...change, sim: { simId: SOME_ID }, clientSim: {} }).success).toBe(false);
   });
 });
 

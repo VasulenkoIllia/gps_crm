@@ -1002,6 +1002,11 @@ model MonitoredObject {
   // client; the app only reads them.
   modelId            String?      @map("model_id") @db.Uuid
   managerId          String?      @map("manager_id") @db.Uuid
+  // A SIM of the client's own (О6 of D96): out of the register and the stock of SIMs, a number at most. A check of the
+  // migration keeps the number with the flag, and a partial index searches it by the last digits.
+  hasClientSim       Boolean      @default(false) @map("has_client_sim")
+  clientSimMsisdn    String?      @unique @map("client_sim_msisdn")
+  clientSimMsisdnRev String?      @map("client_sim_msisdn_rev")
   note               String?
   version            Int          @default(1)
   createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz

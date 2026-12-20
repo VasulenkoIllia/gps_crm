@@ -11,6 +11,7 @@ import type { DbOrTx } from "../../core/db/client.js";
 import { fromDbDate } from "../../core/db/dates.js";
 import { AppError } from "../../core/errors.js";
 import type { Prisma } from "../../generated/prisma/client.js";
+import { clientSimOf } from "./objects.client-sim.js";
 import { findTariffFact, HISTORY_MAX, type TariffFact } from "./objects.queries.js";
 import { objectWhere } from "./objects.repository.js";
 
@@ -32,6 +33,8 @@ const CARD_ROW = {
   hasOwnTariff: true,
   serverId: true,
   server: { select: { name: true } },
+  hasClientSim: true,
+  clientSimMsisdn: true,
   note: true,
   createdAt: true,
   updatedAt: true,
@@ -213,6 +216,7 @@ export async function getObjectCard(db: DbOrTx, id: string, scope: RecordScope):
     })),
     device: deviceFact(row),
     sim: simFact(row),
+    clientSim: clientSimOf(row),
     sensors: sensorInstallations.map(({ sensor, ...installation }) => ({
       id: sensor.id,
       serialNo: sensor.serialNo,

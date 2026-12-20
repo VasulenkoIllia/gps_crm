@@ -50,6 +50,7 @@ const card = (fields: Partial<ObjectCard>): ObjectCard => ({
     contractorName: null,
   },
   sim: null,
+  clientSim: null,
   sensors: [],
   note: null,
   createdAt: "2026-12-01T10:00:00.000Z",

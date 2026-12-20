@@ -1,10 +1,11 @@
 import { OBJECT_STATUS_META, type ObjectStatus } from "@gps_crm/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { simSourceInput, type SimSourceValues } from "../equipment/sim-source";
 import { useReferenceOptions } from "../references/references.api";
 import { fetchPayers, payersKey } from "../subscribers/subscribers.api";
 
-export interface ObjectCreateValues {
+export interface ObjectCreateValues extends SimSourceValues {
   name?: string;
   subscriberId?: string;
   payerId?: string;
@@ -22,9 +23,23 @@ export interface ObjectCreateValues {
 
 // `subscriberId`: from the card of a client, where the form has no field for it
 export function toObjectInput(values: ObjectCreateValues, subscriberId: string | undefined): object {
-  const { hasOwnTariff, programId, tariffId, ownTariffFrom, addons, sensors, note, ...fields } = values;
+  const {
+    hasOwnTariff,
+    programId,
+    tariffId,
+    ownTariffFrom,
+    addons,
+    sensors,
+    note,
+    simSource,
+    sim,
+    clientSim,
+    ...fields
+  } = values;
   return {
     ...fields,
+    // О6 of D96: one of ours or the client's
+    ...simSourceInput({ simSource, sim, clientSim }),
     subscriberId: subscriberId ?? values.subscriberId,
     ownTariff: hasOwnTariff ? { programId, tariffId, validFrom: ownTariffFrom } : undefined,
     addons: addons ?? [],

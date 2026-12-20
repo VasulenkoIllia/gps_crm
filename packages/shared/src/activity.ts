@@ -258,6 +258,9 @@ export const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   ownership: "Власність",
   iccid: "ICCID або SN",
   msisdn: "Номер SIM",
+  // О6 of D96: a SIM of the client's own stands on the object with its number at most
+  clientSim: "SIM клієнта",
+  clientSimMsisdn: "Номер SIM клієнта",
   plan: "Тариф оператора",
   serialNo: "Серійний номер",
   contractor: "Підрядник",

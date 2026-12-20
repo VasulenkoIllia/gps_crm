@@ -57,6 +57,8 @@ const REQUIRED_CHECKS = [
   "objects_disconnected_on_with_status",
   "objects_reason_only_when_disconnected",
   "objects_working_with_tracker",
+  // О6 of D96: the number of a SIM of the client only with the flag, and its digits backwards with it
+  "objects_client_sim_msisdn",
   "devices_archived_in_package",
   "sims_archived_in_package",
   "sensors_archived_in_package",
@@ -176,6 +178,8 @@ describe("schema invariants", () => {
     ["sims_iccid_pattern_idx", "text_pattern_ops"],
     ["sims_iccid_rev_idx", "text_pattern_ops"],
     ["sims_msisdn_rev_idx", "text_pattern_ops"],
+    ["objects_client_sim_msisdn_rev_idx", "text_pattern_ops"],
+    ["objects_client_sim_msisdn_rev_idx", "WHERE (client_sim_msisdn_rev IS NOT NULL)"],
     ["sensors_serial_no_norm_trgm_idx", "gin_trgm_ops"],
     ["devices_status_id_idx", "WHERE (archived_at IS NULL)"],
     ["sims_status_id_idx", "WHERE (archived_at IS NULL)"],

@@ -1,6 +1,6 @@
 import { iccidSchema, imeiSchema, msisdnSchema, serialNoSchema, todayKyiv } from "@gps_crm/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { AutoComplete, Form, Input } from "antd";
+import { AutoComplete, Form, Input, Radio } from "antd";
 import { useMemo } from "react";
 import { isFutureDay } from "../../lib/dayjs";
 import { REMOTE_SELECT_KEY } from "../../lib/query-client";
@@ -9,6 +9,7 @@ import { useReferenceOptions } from "../references/references.api";
 import { checkIccid, checkImei, searchFreeDevices, searchFreeSensors, searchFreeSims } from "./equipment.api";
 import { isFreeRecord } from "./number-check";
 import { NumberHint, useNumberCheck } from "./NumberHint";
+import { SIM_SOURCES, type SimSource } from "./sim-source";
 
 interface NumberFieldProps {
   id?: string;
@@ -187,6 +188,29 @@ export function SimChoiceFields({ open, isForNewObject = false }: ChoiceFieldsPr
         <NumberField name="free-sims" isDigits search={searchFreeSims} />
       </Form.Item>
       {!isFreeRecord(found) && <SimDetailFields open={open} prefix={[SIM]} isRequired={isForNewObject} />}
+    </>
+  );
+}
+
+const SIM_SOURCE_OPTIONS = Object.entries(SIM_SOURCES).map(([value, label]) => ({ value, label }));
+
+// О6 of D96: one of ours from the register, or the client's own with its number at most, which never goes into it
+export function SimSourceFields({ open, isForNewObject = false }: ChoiceFieldsProps) {
+  const form = Form.useFormInstance();
+  const source = (Form.useWatch("simSource", form) as SimSource | undefined) ?? "ours";
+  return (
+    <>
+      <Form.Item label="Чия SIM-картка" name="simSource" initialValue="ours">
+        {/* A label of a form names an input, and a group of radios is not one: a screen reader takes this name */}
+        <Radio.Group aria-label="Чия SIM-картка" options={SIM_SOURCE_OPTIONS} optionType="button" />
+      </Form.Item>
+      {source === "client" ? (
+        <Form.Item label="Номер" name={["clientSim", "msisdn"]} rules={[zodRule(msisdnSchema.optional())]}>
+          <Input inputMode="tel" />
+        </Form.Item>
+      ) : (
+        <SimChoiceFields open={open} isForNewObject={isForNewObject} />
+      )}
     </>
   );
 }

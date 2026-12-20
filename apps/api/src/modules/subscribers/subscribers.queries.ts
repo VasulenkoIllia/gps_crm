@@ -62,7 +62,7 @@ async function matchingContacts(db: DbOrTx, where: Prisma.ContactWhereInput): Pr
 async function matchingEquipment(db: DbOrTx, digits: string): Promise<string[]> {
   const reversed = reverseDigits(digits);
   const owner = { object: { select: { subscriberId: true } } };
-  const [devices, sims] = await Promise.all([
+  const [devices, sims, clientSims] = await Promise.all([
     db.device.findMany({
       where: { archivedAt: null, OR: [{ imei: { startsWith: digits } }, { imeiRev: { startsWith: reversed } }] },
       take: EQUIPMENT_MATCHES_MAX,
@@ -80,9 +80,19 @@ async function matchingEquipment(db: DbOrTx, digits: string): Promise<string[]> 
       take: EQUIPMENT_MATCHES_MAX,
       select: { device: { select: owner } },
     }),
+    // О6 of D96: a SIM of the client stands on the object, with its number
+    db.monitoredObject.findMany({
+      where: { clientSimMsisdnRev: { startsWith: reversed } },
+      take: EQUIPMENT_MATCHES_MAX,
+      select: { subscriberId: true },
+    }),
   ]);
   const clients = [...devices, ...sims.flatMap((sim) => (sim.device ? [sim.device] : []))];
-  return [...new Set(clients.flatMap((row) => (row.object ? [row.object.subscriberId] : [])))];
+  const owners = [
+    ...clients.flatMap((row) => (row.object ? [row.object.subscriberId] : [])),
+    ...clientSims.map((row) => row.subscriberId),
+  ];
+  return [...new Set(owners)];
 }
 
 // D93, К1: any part of the ID, by the trigram index of `code` (an ID has only Latin letters and digits, nothing to escape)

@@ -23,12 +23,12 @@ import {
   requireContractor,
   takeDevice,
   takeSensor,
-  takeSim,
   takeTrackerOff,
   type DeviceObjects,
   type Tracker,
 } from "../equipment/index.js";
 import { notFound } from "../references/index.js";
+import { clientSimOf, explainClientSimConflict, simChanges, takeNextSim, type NextSim } from "./objects.client-sim.js";
 import { lockLiveObject, lockWorkingObject, objectDisconnected, objectEvent } from "./objects.helpers.js";
 import * as repo from "./objects.repository.js";
 
@@ -48,24 +48,23 @@ async function lockOldTracker(tx: DbOrTx, deviceId: string | null): Promise<Trac
   return deviceId ? lockTracker(tx, deviceId) : null;
 }
 
-export interface SimStep {
-  simId: string;
-  iccid: string;
+export interface SimStep extends NextSim {
   isMoved: boolean;
 }
 
+// О6 of D96: a SIM of the client goes on into the new tracker as one of ours does
 async function chooseSim(
   tx: DbOrTx,
   context: ActivityContext,
+  object: repo.ObjectRow,
   old: Tracker | null,
   input: ReplaceDevice,
 ): Promise<SimStep> {
-  if (input.sim) {
-    const { id, iccid } = await takeSim(tx, context, input.sim);
-    return { simId: id, iccid, isMoved: false };
-  }
-  if (!old?.simId || !old.iccid) throw new AppError(409, "no_sim_to_move", NO_SIM_TO_MOVE, { moveSim: NO_SIM_TO_MOVE });
-  return { simId: old.simId, iccid: old.iccid, isMoved: true };
+  if (!input.moveSim) return { ...(await takeNextSim(tx, context, object.id, input)), isMoved: false };
+  if (old?.simId && old.iccid) return { sim: { id: old.simId, iccid: old.iccid }, clientSim: null, isMoved: true };
+  const clientSim = clientSimOf(object);
+  if (!clientSim) throw new AppError(409, "no_sim_to_move", NO_SIM_TO_MOVE, { moveSim: NO_SIM_TO_MOVE });
+  return { sim: null, clientSim, isMoved: true };
 }
 
 // О2 (D93): an object named by the IMEI of its tracker goes by the new one. Back from the archive without a tracker (D71),
@@ -90,48 +89,52 @@ export async function replaceDevice(
   input: ReplaceDevice,
 ): Promise<void> {
   const actorId = actorIdOf(context);
-  await deps.db.$transaction(async (tx) => {
-    const object = await lockForReplacement(tx, id, scope);
-    const contractorId = input.contractorId ?? null;
-    const contractor = await requireContractor(tx, contractorId);
-    const oldId = object.currentDeviceId;
-    const newId = await deviceIdOf(tx, input.device);
-    await lockDevices(
-      tx,
-      [oldId, newId].flatMap((deviceId) => (deviceId ? [deviceId] : [])),
-    );
-    const old = await lockOldTracker(tx, oldId);
-    const device = await takeDevice(tx, context, scope, input.device);
-    const name = await nameAfterReplacement(tx, object, old, device.imei);
-    const sim = await chooseSim(tx, context, old, input);
-    const validFrom = input.installedOn;
-    if (oldId) {
-      const state = input.oldState;
-      await takeTrackerOff(tx, { deviceId: oldId, simId: old?.simId ?? null, validTo: validFrom, state, actorId });
-    }
-    if (old?.simId && !sim.isMoved) await letSimGo(tx, old.simId, actorId);
-    const installation = { validFrom, contractorId, actorId };
-    await installDevice(tx, id, device.id, installation);
-    await repo.setCurrentDevice(tx, id, { currentDeviceId: device.id, name }, actorId);
-    await installSim(tx, device.id, sim.simId, installation);
-    const where = { installedOn: validFrom, ...(contractor ? { contractor } : {}) };
-    // The lines of this replacement name the object as it is after it
-    const named = { ...object, name: name ?? object.name };
-    await recordActivities(tx, context, [
-      objectEvent("device.replaced", named, {
-        details: { ...where, ...(old ? { oldTrackerState: input.oldState } : {}) },
-        changes: { imei: [old?.imei ?? null, device.imei], ...(name ? { name: [object.name, name] } : {}) },
-      }),
-      ...(sim.isMoved
-        ? []
-        : [
-            objectEvent("sim.replaced", named, {
-              details: where,
-              changes: { iccid: [old?.iccid ?? null, sim.iccid] },
-            }),
-          ]),
-    ]);
-  });
+  await deps.db
+    .$transaction(async (tx) => {
+      const object = await lockForReplacement(tx, id, scope);
+      const contractorId = input.contractorId ?? null;
+      const contractor = await requireContractor(tx, contractorId);
+      const oldId = object.currentDeviceId;
+      const newId = await deviceIdOf(tx, input.device);
+      await lockDevices(
+        tx,
+        [oldId, newId].flatMap((deviceId) => (deviceId ? [deviceId] : [])),
+      );
+      const old = await lockOldTracker(tx, oldId);
+      const device = await takeDevice(tx, context, scope, input.device);
+      const name = await nameAfterReplacement(tx, object, old, device.imei);
+      const before = { iccid: old?.iccid ?? null, clientSim: clientSimOf(object) };
+      const sim = await chooseSim(tx, context, object, old, input);
+      const validFrom = input.installedOn;
+      if (oldId) {
+        const state = input.oldState;
+        await takeTrackerOff(tx, { deviceId: oldId, simId: old?.simId ?? null, validTo: validFrom, state, actorId });
+      }
+      if (old?.simId && !sim.isMoved) await letSimGo(tx, old.simId, actorId);
+      const installation = { validFrom, contractorId, actorId };
+      await installDevice(tx, id, device.id, installation);
+      await repo.setCurrentDevice(tx, id, { currentDeviceId: device.id, name }, actorId);
+      if (sim.sim) await installSim(tx, device.id, sim.sim.id, installation);
+      if (!sim.isMoved && (before.clientSim || sim.clientSim)) await repo.setClientSim(tx, id, sim.clientSim, actorId);
+      const where = { installedOn: validFrom, ...(contractor ? { contractor } : {}) };
+      // The lines of this replacement name the object as it is after it
+      const named = { ...object, name: name ?? object.name };
+      await recordActivities(tx, context, [
+        objectEvent("device.replaced", named, {
+          details: { ...where, ...(old ? { oldTrackerState: input.oldState } : {}) },
+          changes: { imei: [old?.imei ?? null, device.imei], ...(name ? { name: [object.name, name] } : {}) },
+        }),
+        ...(sim.isMoved
+          ? []
+          : [
+              objectEvent("sim.replaced", named, {
+                details: where,
+                changes: simChanges(before, { iccid: sim.sim?.iccid ?? null, clientSim: sim.clientSim }),
+              }),
+            ]),
+      ]);
+    })
+    .catch((error: unknown) => explainClientSimConflict(deps.db, error, input, id));
 }
 
 // equipment.md П7
@@ -143,25 +146,31 @@ export async function replaceSim(
   input: ReplaceSim,
 ): Promise<void> {
   const actorId = actorIdOf(context);
-  await deps.db.$transaction(async (tx) => {
-    const object = await lockWorkingObject(tx, id, scope);
-    const deviceId = object.currentDeviceId;
-    const tracker = await lockOldTracker(tx, deviceId);
-    if (!deviceId || !tracker) throw new AppError(409, "object_without_tracker", NO_TRACKER);
-    const contractorId = input.contractorId ?? null;
-    const contractor = await requireContractor(tx, contractorId);
-    const sim = await takeSim(tx, context, input.sim);
-    await replaceSimOf(tx, deviceId, tracker.simId, input.installedOn, actorId);
-    await installSim(tx, deviceId, sim.id, { validFrom: input.installedOn, contractorId, actorId });
-    await recordActivity(
-      tx,
-      context,
-      objectEvent("sim.replaced", object, {
-        details: { installedOn: input.installedOn, ...(contractor ? { contractor } : {}) },
-        changes: { iccid: [tracker.iccid, sim.iccid] },
-      }),
-    );
-  });
+  await deps.db
+    .$transaction(async (tx) => {
+      const object = await lockWorkingObject(tx, id, scope);
+      const deviceId = object.currentDeviceId;
+      const tracker = await lockOldTracker(tx, deviceId);
+      if (!deviceId || !tracker) throw new AppError(409, "object_without_tracker", NO_TRACKER);
+      const contractorId = input.contractorId ?? null;
+      const contractor = await requireContractor(tx, contractorId);
+      const before = { iccid: tracker.iccid, clientSim: clientSimOf(object) };
+      const next = await takeNextSim(tx, context, id, input);
+      await replaceSimOf(tx, deviceId, tracker.simId, input.installedOn, actorId);
+      if (next.sim)
+        await installSim(tx, deviceId, next.sim.id, { validFrom: input.installedOn, contractorId, actorId });
+      // О6 of D96: one of ours in place of the client's, the client's in place of ours, or the client's another number
+      if (before.clientSim || next.clientSim) await repo.setClientSim(tx, id, next.clientSim, actorId);
+      await recordActivity(
+        tx,
+        context,
+        objectEvent("sim.replaced", object, {
+          details: { installedOn: input.installedOn, ...(contractor ? { contractor } : {}) },
+          changes: simChanges(before, { iccid: next.sim?.iccid ?? null, clientSim: next.clientSim }),
+        }),
+      );
+    })
+    .catch((error: unknown) => explainClientSimConflict(deps.db, error, input, id));
 }
 
 export async function addSensor(

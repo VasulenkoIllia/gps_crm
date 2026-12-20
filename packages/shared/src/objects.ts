@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { blankToNull, spacesToNull } from "./contacts.ts";
 import { dateText } from "./dates.ts";
-import { deviceChoiceSchema, pastDateSchema, sensorChoiceSchema, simChoiceSchema } from "./equipment.ts";
+import {
+  clientSimSchema,
+  deviceChoiceSchema,
+  pastDateSchema,
+  refineSimSource,
+  sensorChoiceSchema,
+  simChoiceSchema,
+} from "./equipment.ts";
 import { decodeListCursor, listCursorSchema } from "./list-cursor.ts";
 import { isLivePeriod, periodOn, type DatedPeriod } from "./periods.ts";
 import {
@@ -104,7 +111,9 @@ export const objectCreateSchema = z
     device: deviceChoiceSchema,
     installedOn: installedOnSchema.nullish(),
     contractorId: optionalId.optional(),
-    sim: simChoiceSchema,
+    // О6 of D96: a SIM of ours or of the client
+    sim: simChoiceSchema.optional(),
+    clientSim: clientSimSchema.optional(),
     payerId: z.uuid(PAYER_TEXT),
     // D96, Д6: a server of the program the object stands in, its own tariff's if it has one
     serverId: serverIdSchema,
@@ -113,6 +122,7 @@ export const objectCreateSchema = z
     sensors: z.array(sensorStartSchema).max(SENSORS_MAX).default([]),
     note: noteTextSchema.nullish().transform(emptyToNull),
   })
+  .superRefine(refineSimSource)
   .superRefine((input, context) => {
     if (input.status === "disconnected" && !input.disconnectReasonId) {
       context.addIssue({ code: "custom", path: ["disconnectReasonId"], message: REASON_TEXT });
@@ -245,19 +255,24 @@ export const replaceDeviceSchema = z
     oldState: z.enum(OLD_DEVICE_STATE_KEYS).default("removed"),
     moveSim: z.boolean(),
     sim: simChoiceSchema.optional(),
+    clientSim: clientSimSchema.optional(),
   })
   .superRefine((input, context) => {
-    if (input.moveSim === Boolean(input.sim)) {
+    // One of the three: the SIM goes on with the new tracker, ours or the client's (О6), or another takes its place
+    if ([input.moveSim, Boolean(input.sim), Boolean(input.clientSim)].filter(Boolean).length !== 1) {
       context.addIssue({ code: "custom", path: ["sim"], message: SIM_CHOICE_TEXT });
     }
   });
 export type ReplaceDevice = z.infer<typeof replaceDeviceSchema>;
 
-export const replaceSimSchema = z.strictObject({
-  sim: simChoiceSchema,
-  installedOn: pastDateSchema,
-  contractorId: optionalId.optional(),
-});
+export const replaceSimSchema = z
+  .strictObject({
+    sim: simChoiceSchema.optional(),
+    clientSim: clientSimSchema.optional(),
+    installedOn: pastDateSchema,
+    contractorId: optionalId.optional(),
+  })
+  .superRefine(refineSimSource);
 export type ReplaceSim = z.infer<typeof replaceSimSchema>;
 
 export const addSensorSchema = z.strictObject({
@@ -385,6 +400,8 @@ export const objectCardSchema = z.strictObject({
       ...installedFields,
     })
     .nullable(),
+  // О6 of D96: no record of ours, so no ICCID, operator or date of its own
+  clientSim: z.strictObject({ msisdn: z.string().nullable() }).nullable(),
   sensors: z.array(z.strictObject({ id: z.string(), serialNo: z.string(), ...installedFields })),
   note: z.string().nullable(),
   createdAt: z.string(),

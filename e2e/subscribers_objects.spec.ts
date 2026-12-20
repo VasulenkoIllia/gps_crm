@@ -47,6 +47,11 @@ const NEW_ICCID = "8938003990000000029";
 const SIM_SN = "163001234567";
 const SIM_NUMBER_TEXT = "Вкажіть SN (12-13 цифр) або ICCID (19-20 цифр)";
 const SIM_PHONE = "+380671234567";
+// О6 (D96): a SIM of the client's own, with its number alone
+const CLIENT_SIM_IMEI = "356938035643841";
+const CLIENT_SIM_PHONE = "+380671112233";
+const CLIENT_SIM_PHONE_SHOWN = "+380 67 111 22 33";
+const OUR_ICCID = "8938003990000000037";
 const SENSOR = "SENSOR-1";
 
 const TODAY = todayKyiv();
@@ -59,6 +64,8 @@ const NEW_OBJECT_LABELS = [
   "Назва",
   "Модель",
   "IMEI",
+  // О6 (D96): ours or the client's
+  "Чия SIM-картка",
   "ICCID або SN",
   "Номер",
   "Оператор",
@@ -74,6 +81,9 @@ const NEW_OBJECT_LABELS = [
   "Файли",
   "Примітка",
 ];
+// О6 (D96): a SIM of the client has nothing but its number
+const OUR_SIM_ONLY = new Set(["ICCID або SN", "Оператор", "Тариф оператора"]);
+const CLIENT_SIM_LABELS = NEW_OBJECT_LABELS.filter((label) => !OUR_SIM_ONLY.has(label));
 // О2 п. 17 (D93): a photo of the place goes with the new object, a table is added on its card
 const PHOTO = {
   name: "місце встановлення.jpg",
@@ -500,8 +510,8 @@ test.describe.serial("the objects and the equipment", () => {
     await page.getByRole("button", { name: "Новий об'єкт" }).click();
     const form = page.getByRole("dialog");
     await expect(formLabels(form)).toHaveText(NEW_OBJECT_LABELS);
-    await form.getByLabel("Клієнт").click();
-    await form.getByLabel("Клієнт").fill(CLIENT);
+    await form.getByRole("combobox", { name: "Клієнт" }).click();
+    await form.getByRole("combobox", { name: "Клієнт" }).fill(CLIENT);
     await page.getByRole("option", { name: new RegExp(CLIENT) }).click();
     // О4 (D96): an IMEI typed as the number of the SIM is refused
     await fillNewObject(page, { name: null, imei: SECOND_IMEI, iccid: SECOND_IMEI, hasExtraDates: false });
@@ -535,6 +545,45 @@ test.describe.serial("the objects and the equipment", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Видалити" }).click();
     await expect(page.getByRole("heading", { name: "Об'єкти" })).toBeVisible();
     await expect(page.getByRole("row", { name: new RegExp(SECOND_IMEI) })).toHaveCount(0);
+  });
+
+  // О6 (D96): a SIM of the client's own is a number at most, never a record of the register of SIMs
+  test("an object takes the client's own SIM by its number alone, is found by it and gets one of ours in its place", async ({
+    page,
+  }) => {
+    await page.goto("/objects");
+    await page.getByRole("button", { name: "Новий об'єкт" }).click();
+    const form = page.getByRole("dialog");
+    await form.getByRole("combobox", { name: "Клієнт" }).click();
+    await form.getByRole("combobox", { name: "Клієнт" }).fill(CLIENT);
+    await page.getByRole("option", { name: new RegExp(CLIENT) }).click();
+    await form.getByText("SIM клієнта", { exact: true }).click();
+    await expect(formLabels(form)).toHaveText(CLIENT_SIM_LABELS);
+    await pick(page, "Модель", MODEL);
+    await form.getByLabel("IMEI").fill(CLIENT_SIM_IMEI);
+    await form.getByLabel("Номер").fill(CLIENT_SIM_PHONE);
+    await typeDate(page, "Активний з", shownDate(MONTH_AGO));
+    await pick(page, "Сервер", SERVER);
+    await pressInForm(page, "Створити");
+    await expect(page.getByRole("heading", { name: CLIENT_SIM_IMEI, exact: true })).toBeVisible();
+    await expect(page.getByRole("main")).toContainText("SIM клієнта");
+    await expect(page.getByRole("main").getByRole("link", { name: CLIENT_SIM_PHONE_SHOWN })).toBeVisible();
+
+    await page.goto("/objects");
+    await expect(page.getByRole("row", { name: new RegExp(OBJECT) })).toBeVisible();
+    await page.getByLabel("Пошук", { exact: true }).fill(CLIENT_SIM_PHONE.slice(-7));
+    // The search, not the fresh row on top: the other object leaves the list
+    await expect(page.getByRole("row", { name: new RegExp(OBJECT) })).toHaveCount(0);
+    await page.getByRole("row", { name: new RegExp(CLIENT_SIM_IMEI) }).click();
+    await page.getByRole("button", { name: "Замінити SIM" }).click();
+    await expect(page.getByRole("dialog").getByRole("radio", { name: "Наша SIM-картка" })).toBeChecked();
+    await page.getByRole("dialog").getByLabel("ICCID або SN").fill(OUR_ICCID);
+    await save(page);
+    await expect(page.getByRole("main")).toContainText(OUR_ICCID);
+    await expect(page.getByRole("main")).not.toContainText("SIM клієнта");
+    await cardAction(page, CLIENT_SIM_IMEI, "Видалити");
+    await page.getByRole("dialog").getByRole("button", { name: "Видалити" }).click();
+    await expect(page.getByRole("heading", { name: "Об'єкти" })).toBeVisible();
   });
 
   for (const [device, size] of [

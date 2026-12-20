@@ -18,7 +18,6 @@ import {
   requireContractor,
   takeDevice,
   takeSensor,
-  takeSim,
 } from "../equipment/index.js";
 import {
   assertVersion,
@@ -30,6 +29,7 @@ import {
   selectTariff,
 } from "../references/index.js";
 import { refreshRollup, requireClientPayer, requireLiveSubscriber } from "../subscribers/index.js";
+import { explainClientSimConflict, installedSimFacts, takeNextSim, type NextSim } from "./objects.client-sim.js";
 import { deleteObjectFiles, removeStoredFiles } from "./objects.files.service.js";
 import { lockObject, lockWorkingObject, objectEvent } from "./objects.helpers.js";
 import { findTariffFact, isAddonOfProgram, type TariffFact } from "./objects.queries.js";
@@ -141,7 +141,7 @@ async function installEverything(
   scope: RecordScope,
   input: ObjectCreate,
   object: CreatedParts["object"],
-  taken: { deviceId: string; imei: string; simId: string; iccid: string },
+  taken: { deviceId: string; imei: string } & NextSim,
 ): Promise<ActivityEventInput[]> {
   const contractor = await requireContractor(tx, input.contractorId);
   const contractorId = input.contractorId ?? null;
@@ -149,10 +149,10 @@ async function installEverything(
   const installation = { validFrom: input.installedOn, contractorId, actorId };
   const where = { installedOn: input.installedOn, ...(contractor ? { contractor } : {}) };
   await installDevice(tx, object.id, taken.deviceId, installation);
-  await installSim(tx, taken.deviceId, taken.simId, installation);
+  if (taken.sim) await installSim(tx, taken.deviceId, taken.sim.id, installation);
   const events = [
     objectEvent("device.installed", object, { details: { imei: taken.imei, ...where } }),
-    objectEvent("sim.installed", object, { details: { iccid: taken.iccid, ...where } }),
+    objectEvent("sim.installed", object, { details: { ...installedSimFacts(taken), ...where } }),
   ];
   for (const { sensor, installedOn } of input.sensors) {
     const { id, serialNo } = await takeSensor(tx, context, scope, sensor);
@@ -169,46 +169,55 @@ export function createObject(
   input: ObjectCreate,
 ): Promise<CreatedObject> {
   const actorId = actorIdOf(context);
-  return deps.db.$transaction(async (tx) => {
-    const { subscriberId, status, statusFrom, connectedOn, payerId, note } = input;
-    const subscriber = await requireLiveSubscriber(tx, subscriberId, scope);
-    const payer = await requireClientPayer(tx, subscriberId, payerId);
-    const reasonId = input.disconnectReasonId ?? null;
-    if (reasonId) await requireActive(tx, "disconnect-reasons", reasonId, "disconnectReasonId", REASON_TEXT);
-    const { tariff, versions, tariffFrom } = await firstTerms(tx, input, subscriber.tariffId, actorId);
-    // D96, Д6: the program of the row is the one of the newest version, so is the server's (a foreign key on both)
-    const program = { id: tariff.programId, name: tariff.programName };
-    const server = await requireServerOfProgram(tx, input.serverId, program);
-    const device = await takeDevice(tx, context, scope, input.device);
-    const sim = await takeSim(tx, context, input.sim);
-    // О2 (D93): without a name the object goes by the IMEI of its tracker, and keeps up with a new one (replaceDevice)
-    const name = input.name ?? device.imei;
-    const id = await repo.insertObject(tx, {
-      subscriberId,
-      name,
-      status,
-      statusFrom,
-      connectedOn,
-      disconnectReasonId: reasonId,
-      payerId,
-      tariff: { tariffId: tariff.tariffId, programId: tariff.programId, serverId: server.id },
-      hasOwnTariff: Boolean(input.ownTariff),
-      tariffFrom,
-      currentDeviceId: device.id,
-      note,
-      createdBy: actorId,
-    });
-    await repo.openStatusPeriods(tx, [id], { status, validFrom: statusFrom, reasonId, note: null, createdBy: actorId });
-    for (const version of versions) await repo.openTerm(tx, id, version);
-    const addons = await addAddons(tx, id, input, tariff, actorId);
-    const object = { id, name, subscriberId };
-    const taken = { deviceId: device.id, imei: device.imei, simId: sim.id, iccid: sim.iccid };
-    const equipment = await installEverything(tx, context, scope, input, object, taken);
-    await refreshRollup(tx, subscriberId);
-    const parts = { object, tariff, serverName: server.name, payerName: payer.name, addons, equipment };
-    await recordCreated(tx, context, input, parts);
-    return { id };
-  }, CREATE_TRANSACTION);
+  return deps.db
+    .$transaction(async (tx) => {
+      const { subscriberId, status, statusFrom, connectedOn, payerId, note } = input;
+      const subscriber = await requireLiveSubscriber(tx, subscriberId, scope);
+      const payer = await requireClientPayer(tx, subscriberId, payerId);
+      const reasonId = input.disconnectReasonId ?? null;
+      if (reasonId) await requireActive(tx, "disconnect-reasons", reasonId, "disconnectReasonId", REASON_TEXT);
+      const { tariff, versions, tariffFrom } = await firstTerms(tx, input, subscriber.tariffId, actorId);
+      // D96, Д6: the program of the row is the one of the newest version, so is the server's (a foreign key on both)
+      const program = { id: tariff.programId, name: tariff.programName };
+      const server = await requireServerOfProgram(tx, input.serverId, program);
+      const device = await takeDevice(tx, context, scope, input.device);
+      const sim = await takeNextSim(tx, context, undefined, input);
+      // О2 (D93): without a name the object goes by the IMEI of its tracker, and keeps up with a new one (replaceDevice)
+      const name = input.name ?? device.imei;
+      const id = await repo.insertObject(tx, {
+        subscriberId,
+        name,
+        status,
+        statusFrom,
+        connectedOn,
+        disconnectReasonId: reasonId,
+        payerId,
+        tariff: { tariffId: tariff.tariffId, programId: tariff.programId, serverId: server.id },
+        hasOwnTariff: Boolean(input.ownTariff),
+        tariffFrom,
+        currentDeviceId: device.id,
+        clientSim: sim.clientSim,
+        note,
+        createdBy: actorId,
+      });
+      await repo.openStatusPeriods(tx, [id], {
+        status,
+        validFrom: statusFrom,
+        reasonId,
+        note: null,
+        createdBy: actorId,
+      });
+      for (const version of versions) await repo.openTerm(tx, id, version);
+      const addons = await addAddons(tx, id, input, tariff, actorId);
+      const object = { id, name, subscriberId };
+      const taken = { deviceId: device.id, imei: device.imei, ...sim };
+      const equipment = await installEverything(tx, context, scope, input, object, taken);
+      await refreshRollup(tx, subscriberId);
+      const parts = { object, tariff, serverName: server.name, payerName: payer.name, addons, equipment };
+      await recordCreated(tx, context, input, parts);
+      return { id };
+    }, CREATE_TRANSACTION)
+    .catch((error: unknown) => explainClientSimConflict(deps.db, error, input));
 }
 
 export async function updateObject(
