@@ -38,6 +38,7 @@ export { Panel } from "./Panel";
 export { Phone } from "./Phone";
 export { PlannedFrom } from "./PlannedFrom";
 export { RemoteSelect, type RemoteOption } from "./RemoteSelect";
+export { actionsOn } from "./actions-on";
 export { CardActions } from "./CardActions";
 export { RowActions, type RowAction } from "./RowActions";
 export { SearchField } from "./SearchField";

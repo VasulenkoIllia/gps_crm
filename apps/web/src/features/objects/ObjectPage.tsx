@@ -16,13 +16,19 @@ import {
   Money,
   NoAccess,
   type DetailTab,
-  type RowAction,
   type Fact,
 } from "../../ui";
 import { ACTIVITY_KEY } from "../activity/activity.api";
 import { RecordActivityTab } from "../activity/RecordActivityTab";
+import { DeviceForm } from "../equipment/EquipmentForms";
 import { tariffVersionText } from "../subscribers/subscriber-form";
 import { useConfirmedAction, type PlannedAction } from "../subscribers/useConfirmedAction";
+import {
+  OBJECT_CARD_FORMS,
+  objectCardActions,
+  type ObjectCardForm,
+  type ObjectRecordAction as RecordAction,
+} from "./card-actions";
 import { ObjectStatusTag, tariffText } from "./object-columns";
 import { ObjectAddonsTab } from "./ObjectAddonsTab";
 import { AddSensorModal, RemoveSensorModal, ReplaceDeviceModal, ReplaceSimModal } from "./ObjectEquipmentForms";
@@ -37,31 +43,11 @@ import {
 } from "./ObjectForms";
 import { ObjectHistoryTab } from "./ObjectHistoryTab";
 import { deleteObject, fetchObject, fetchObjectActivity, objectAction, objectKey } from "./objects.api";
+import { useDeviceEdit } from "./useDeviceEdit";
 
-type RecordAction = "edit" | "archive" | "restore" | "delete";
-type HeaderForm = "status" | "tariff" | "payer";
-type HeaderAction = HeaderForm | "device";
-const HEADER_ACTIONS: readonly string[] = ["status", "tariff", "payer", "device"];
-const isHeaderAction = (key: string): key is HeaderAction => HEADER_ACTIONS.includes(key);
-
-interface HeaderRights {
-  canChangeStatus: boolean;
-  canChangeTerms: boolean;
-  canReplaceDevice: boolean;
-}
-
-// In the order of need: the two most frequent stand as buttons, the rest under «Ще» (manual test 05.11.2026)
-function headerActions(rights: HeaderRights, card: ObjectCard): RowAction<HeaderAction>[] {
-  const all: (RowAction<HeaderAction> & { isOn: boolean })[] = [
-    { key: "status", label: "Змінити статус", isOn: rights.canChangeStatus },
-    { key: "tariff", label: "Змінити тариф", isOn: rights.canChangeTerms },
-    { key: "payer", label: "Змінити платника", isOn: rights.canChangeTerms },
-    { key: "device", label: "Замінити трекер", isOn: rights.canReplaceDevice && card.device !== null },
-  ];
-  return all.filter(({ isOn }) => isOn).map(({ key, label }) => ({ key, label }));
-}
+const isCardForm = (key: string): key is ObjectCardForm => (OBJECT_CARD_FORMS as readonly string[]).includes(key);
 type AddonForm = "connectAddon" | "disconnectAddon";
-type CardForm = HeaderForm | AddonForm | EquipmentAction | "edit" | "removeSensor";
+type CardForm = ObjectCardForm | AddonForm | EquipmentAction | "removeSensor";
 
 interface OpenedForm {
   form: CardForm;
@@ -112,8 +98,8 @@ function factsOf(card: ObjectCard): Fact[] {
   ];
 }
 
-function planFor({ id, name }: ObjectCard, key: Exclude<RecordAction, "edit">, onDeleted: () => void): PlannedAction {
-  const plans: Record<Exclude<RecordAction, "edit">, PlannedAction> = {
+function planFor({ id, name }: ObjectCard, key: RecordAction, onDeleted: () => void): PlannedAction {
+  const plans: Record<RecordAction, PlannedAction> = {
     archive: {
       title: `Архівувати: ${name}?`,
       consequence:
@@ -147,6 +133,8 @@ function useRights(card: ObjectCard) {
   const canWrite = useCan("objects.write");
   const canChangeStatus = useCan("objects.status.change");
   const canChangeEquipment = useCan("equipment.write");
+  // The form of a tracker loads its record first, and that takes the right to read the equipment
+  const canReadEquipment = useCan("equipment.read");
   const canArchive = useCan("records.archive");
   const canDelete = useCan("records.delete");
   const isLive = !card.isArchived;
@@ -155,16 +143,14 @@ function useRights(card: ObjectCard) {
     // D71: back from the archive there is no tracker, and without one the only way on is refused
     canChangeStatus: canChangeStatus && isLive && (isWorking || card.device !== null),
     canChangeTerms: canWrite && isWorking,
+    // As in «Обладнання та SIM»: a tracker that is not archived can be put right
+    canEditDevice: canChangeEquipment && canReadEquipment && isLive,
     // D71: an object back from the archive gets a tracker before it can reconnect
     canReplaceDevice: canChangeEquipment && isLive && (isWorking || !card.device),
     canReplaceSim: canChangeEquipment && isWorking && card.device !== null,
     canChangeSensors: canChangeEquipment && isWorking,
-    records: [
-      { key: "edit", label: "Змінити", isOn: canWrite && isWorking },
-      { key: "archive", label: "Архівувати", isOn: canArchive && isLive && card.status === "disconnected" },
-      { key: "restore", label: "Відновити", isOn: canArchive && !isLive },
-      { key: "delete", label: "Видалити", isOn: canDelete && isLive },
-    ].filter(({ isOn }) => isOn) as { key: RecordAction; label: string }[],
+    canArchive,
+    canDelete,
   };
 }
 
@@ -176,6 +162,8 @@ function ObjectView({ card }: { card: ObjectCard }) {
   // The card as the form was opened on it: a refetch must not move the version under what the person is reading
   const [opened, setOpened] = useState<OpenedForm | null>(null);
   const openForm = useCallback((form: CardForm) => setOpened({ form, card }), [card]);
+  // A slow answer must not take the place of a form opened in the meantime
+  const deviceEdit = useDeviceEdit(card.device, () => setOpened((current) => current ?? { form: "deviceEdit", card }));
   const removeSensor = useCallback(
     (sensor: OpenedForm["sensor"]) => setOpened({ form: "removeSensor", card, sensor }),
     [card],
@@ -232,8 +220,10 @@ function ObjectView({ card }: { card: ObjectCard }) {
       : []),
   ];
 
-  function chooseRecordAction(key: RecordAction) {
-    if (key === "edit") openForm("edit");
+  function chooseAction(key: ObjectCardForm | RecordAction) {
+    // The form of a tracker opens only once its record is loaded (useDeviceEdit), never by openForm alone
+    if (key === "deviceEdit") void deviceEdit.open();
+    else if (isCardForm(key)) openForm(key);
     else confirm.ask(planFor(card, key, () => void navigate("/objects")));
   }
 
@@ -247,13 +237,10 @@ function ObjectView({ card }: { card: ObjectCard }) {
           </div>
         }
         actions={
-          <CardActions<HeaderAction | RecordAction>
+          <CardActions<ObjectCardForm | RecordAction>
             rowName={card.name}
-            actions={[...headerActions(rights, card), ...rights.records]}
-            onAction={(key) => {
-              if (isHeaderAction(key)) openForm(key);
-              else chooseRecordAction(key);
-            }}
+            {...objectCardActions(rights, card)}
+            onAction={chooseAction}
           />
         }
         facts={<FactList items={factsOf(card)} />}
@@ -271,6 +258,14 @@ function ObjectView({ card }: { card: ObjectCard }) {
         open={isOpen("disconnectAddon")}
         onClose={closeForm}
       />
+      {deviceEdit.row && (
+        <DeviceForm
+          key={`${deviceEdit.row.id}:${deviceEdit.row.version}`}
+          row={deviceEdit.row}
+          open={isOpen("deviceEdit")}
+          onClose={closeForm}
+        />
+      )}
       <ReplaceDeviceModal card={formCard} open={isOpen("device")} onClose={closeForm} />
       <ReplaceSimModal card={formCard} open={isOpen("sim")} onClose={closeForm} />
       <AddSensorModal card={formCard} open={isOpen("addSensor")} onClose={closeForm} />

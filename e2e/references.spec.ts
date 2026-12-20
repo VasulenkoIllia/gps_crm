@@ -106,6 +106,7 @@ test.describe.serial("the references", () => {
     await expect(page.getByRole("row", { name: new RegExp(SERVER) })).toContainText(PAST_DATE);
 
     await addNamed(page, "tracker-models", "Додати модель", "Модель 1");
+    await addNamed(page, "tracker-models", "Додати модель", "Модель 2");
     await addNamed(page, "sim-operators", "Додати оператора", OPERATOR);
     await addNamed(page, "contractors", "Додати підрядника", "Підрядник 1");
     await addNamed(page, "disconnect-reasons", "Додати причину", "Причина 1");

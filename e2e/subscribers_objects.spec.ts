@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   ADMIN_SESSION_FILE,
   cardAction,
+  cardChange,
   createClient,
   expectNoSidewaysScroll,
   formLabels,
@@ -26,6 +27,7 @@ const OBJECT = "Об'єкт 1";
 // О2 (D93): an object without a name goes by its IMEI
 const SECOND_IMEI = "356938035643833";
 const MODEL = "Модель 1";
+const SECOND_MODEL = "Модель 2";
 const CONTRACTOR = "Підрядник 1";
 const REASON = "Причина 1";
 const OPERATOR = "Оператор 1";
@@ -108,7 +110,7 @@ async function openObject(page: Page, name: string): Promise<void> {
 }
 
 async function changeStatus(page: Page, status: string, date: string, reason?: string): Promise<void> {
-  await page.getByRole("button", { name: "Змінити статус" }).click();
+  await cardChange(page, OBJECT, "Статус");
   await pick(page, "Статус", status);
   await typeDate(page, `${status} з`, shownDate(date));
   if (reason) await pick(page, "Причина відключення", reason);
@@ -276,7 +278,7 @@ test.describe.serial("the objects and the equipment", () => {
     await page.goto("/subscribers");
     await page.getByLabel("Пошук", { exact: true }).fill(CLIENT);
     await page.getByRole("row", { name: new RegExp(CLIENT) }).click();
-    await cardAction(page, CLIENT, "Призупинити об'єкти");
+    await cardChange(page, CLIENT, "Призупинити об'єкти");
     const form = page.getByRole("dialog");
     await expect(form).toContainText("Активні об'єкти клієнта (1) стануть призупиненими");
     await expect(formLabels(form)).toHaveText(["Призупинений з", "Примітка"]);
@@ -292,7 +294,7 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("main")).toContainText("активні: 0, призупинені: 1");
 
     // Nothing active is left to pause, and the way back stands in its place
-    await page.getByRole("button", { name: `Ще: ${CLIENT}`, exact: true }).click();
+    await page.getByRole("button", { name: `Змінити: ${CLIENT}`, exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Призупинити об'єкти" })).toHaveCount(0);
     await page.getByRole("menuitem", { name: "Активувати об'єкти", exact: true }).click();
     await expect(page.getByRole("dialog")).toContainText(
@@ -310,7 +312,7 @@ test.describe.serial("the objects and the equipment", () => {
   test("an object goes on a tariff of its own, and the card keeps the version", async ({ page }) => {
     await openObject(page, OBJECT);
     await expect(page.getByRole("main")).toContainText("(тариф клієнта)");
-    await page.getByRole("button", { name: "Змінити тариф" }).click();
+    await cardChange(page, OBJECT, "Тариф");
     await page.getByRole("dialog").getByText("Свій тариф", { exact: true }).click();
     await pick(page, "Програма", PROGRAM);
     await pick(page, "Тариф", OTHER_TARIFF);
@@ -321,7 +323,7 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("main")).toContainText(
       new RegExp(`Тариф 1 \\(свій\\), [^,]+, (місяць|рік), .+ грн з ${shownDate(firstOfNextMonth(TODAY))}`),
     );
-    await page.getByRole("button", { name: "Змінити тариф" }).click();
+    await cardChange(page, OBJECT, "Тариф");
     await expect(page.getByRole("dialog").getByRole("radio", { name: "Свій тариф" })).toBeChecked();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -339,7 +341,7 @@ test.describe.serial("the objects and the equipment", () => {
 
   test("a new tracker takes over the SIM, and the old one stays in the history", async ({ page }) => {
     await openObject(page, OBJECT);
-    await cardAction(page, OBJECT, "Замінити трекер");
+    await cardChange(page, OBJECT, "Заміна трекера");
     const form = page.getByRole("dialog");
     await form.getByLabel("IMEI").fill(NEW_IMEI);
     await pick(page, "Модель", MODEL);
@@ -361,6 +363,31 @@ test.describe.serial("the objects and the equipment", () => {
     const card = page.getByRole("dialog");
     await expect(card.getByRole("row", { name: new RegExp(OBJECT) })).toContainText(shownDate(WEEK_AGO));
     await page.keyboard.press("Escape");
+  });
+
+  // О7 (D96): a model put down wrong is put right without leaving the card of the object
+  test("the model of a tracker is put right from the card of its object", async ({ page }) => {
+    await openObject(page, OBJECT);
+    await page.getByRole("button", { name: `Змінити: ${OBJECT}`, exact: true }).click();
+    // The items are nouns, so the menu itself carries the word of its button
+    await expect(page.getByRole("menu", { name: `Змінити: ${OBJECT}` })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Дані трекера", exact: true }).click();
+    const form = page.getByRole("dialog", { name: `Змінити трекер ${NEW_IMEI}` });
+    await expect(form.getByLabel("IMEI")).toHaveValue(NEW_IMEI);
+    await pick(page, "Модель", SECOND_MODEL);
+    await save(page);
+
+    const model = page.locator(".fact-row").filter({ has: page.getByText("Модель", { exact: true }) });
+    await expect(model).toContainText(SECOND_MODEL);
+    await page.getByRole("tab", { name: "Історія" }).click();
+    await expect(page.getByRole("row", { name: new RegExp(NEW_IMEI) }).first()).toContainText(SECOND_MODEL);
+
+    // Opened again, the form takes the record as saved: an old version would be refused
+    await cardChange(page, OBJECT, "Дані трекера");
+    await expect(form).toContainText(SECOND_MODEL);
+    await pick(page, "Модель", MODEL);
+    await save(page);
+    await expect(page.getByRole("row", { name: new RegExp(NEW_IMEI) }).first()).toContainText(MODEL);
   });
 
   test("a SIM and a sensor change on the tab of the equipment", async ({ page }) => {
@@ -392,8 +419,7 @@ test.describe.serial("the objects and the equipment", () => {
     await openObject(page, OBJECT);
     await changeStatus(page, "Відключений", TODAY, REASON);
     await expect(page.getByRole("main")).toContainText(REASON);
-    // A disconnected object: «Змінити статус» and «Архівувати» stand as buttons, «Видалити» waits under «Ще»
-    await page.getByRole("main").getByRole("button", { name: "Архівувати", exact: true }).click();
+    await cardAction(page, OBJECT, "Архівувати");
     await page.getByRole("dialog").getByRole("button", { name: "Архівувати" }).click();
     await expect(page.getByRole("main")).toContainText("В архіві");
 
@@ -404,11 +430,13 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("row", { name: new RegExp(OBJECT) })).toBeVisible();
     await page.goto("/objects?archived=true");
     await page.getByRole("row", { name: new RegExp(OBJECT) }).click();
-    // The only action of an archived object stands as a button
-    await page.getByRole("main").getByRole("button", { name: "Відновити", exact: true }).click();
+    // An archived object has nothing to change, only «Ще» with «Відновити»
+    await expect(page.getByRole("button", { name: `Змінити: ${OBJECT}`, exact: true })).toHaveCount(0);
+    await cardAction(page, OBJECT, "Відновити");
     await page.getByRole("dialog").getByRole("button", { name: "Відновити" }).click();
     await expect(page.getByRole("button", { name: "Встановити трекер" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Змінити статус" })).toHaveCount(0);
+    // Back from the archive without a tracker: no status to change and no tracker to put right (D71)
+    await expect(page.getByRole("button", { name: `Змінити: ${OBJECT}`, exact: true })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Встановити трекер" }).click();
     const form = page.getByRole("dialog");

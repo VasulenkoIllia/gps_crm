@@ -154,7 +154,7 @@ export function TariffDateModal({ card, open, onClose }: CardFormProps) {
       />
       <p className="form-note">
         Тариф лишається той самий, змінюється лише день, з якого він діє.
-        {hasPlanned && " Дату запланованої зміни змінює «Змінити тариф»."}
+        {hasPlanned && " Дату запланованої зміни змінює пункт «Тариф» у меню «Змінити»."}
       </p>
       <Form.Item
         label="Нова дата"

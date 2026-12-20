@@ -32,13 +32,16 @@ import {
   restoreSubscriber,
   subscriberKey,
 } from "./subscribers.api";
-import { datedTariffVersion, tariffVersionsOf, tariffVersionText } from "./subscriber-form";
+import {
+  SUBSCRIBER_CARD_FORMS,
+  subscriberCardActions,
+  type SubscriberCardForm as CardForm,
+  type SubscriberRecordAction as RecordAction,
+} from "./card-actions";
+import { tariffVersionsOf, tariffVersionText } from "./subscriber-form";
 import { useConfirmedAction, type PlannedAction } from "./useConfirmedAction";
 
-const CARD_FORMS = ["edit", "tariff", "tariffDate", "suspend", "activate", "code"] as const;
-type CardForm = (typeof CARD_FORMS)[number];
-const isCardForm = (key: string): key is CardForm => (CARD_FORMS as readonly string[]).includes(key);
-type RecordAction = "archive" | "restore" | "delete";
+const isCardForm = (key: string): key is CardForm => (SUBSCRIBER_CARD_FORMS as readonly string[]).includes(key);
 
 function factsOf(card: SubscriberCard): Fact[] {
   const { current: tariff, next } = tariffVersionsOf(card.tariffHistory, todayKyiv());
@@ -115,25 +118,16 @@ function planFor({ id, name }: SubscriberCard, key: RecordAction, onDeleted: () 
   return plans[key];
 }
 
-function useRecordActions(card: SubscriberCard) {
-  const canArchive = useCan("records.archive");
-  const canDelete = useCan("records.delete");
-  const all: { key: RecordAction; label: string; isOn: boolean }[] = [
-    { key: "archive", label: "Архівувати", isOn: canArchive && !card.isArchived },
-    { key: "restore", label: "Відновити", isOn: canArchive && card.isArchived },
-    { key: "delete", label: "Видалити", isOn: canDelete },
-  ];
-  return all.filter(({ isOn }) => isOn);
-}
-
 function SubscriberView({ card }: { card: SubscriberCard }) {
   const navigate = useNavigate();
-  const canWrite = useCan("subscribers.write") && !card.isArchived;
-  const canChangeCode = useCan("subscribers.code.change") && !card.isArchived;
-  // К11 (D93): all the objects of the client at once, when there is one to change
-  const canChangeStatus = useCan("objects.status.change") && !card.isArchived;
+  const rights = {
+    canWrite: useCan("subscribers.write"),
+    canChangeCode: useCan("subscribers.code.change"),
+    canChangeStatus: useCan("objects.status.change"),
+    canArchive: useCan("records.archive"),
+    canDelete: useCan("records.delete"),
+  };
   const canReadActivity = useCan("activity.read");
-  const recordActions = useRecordActions(card);
   // The card as the form was opened on it: a refetch must not move the version under what the person is reading
   const [opened, setOpened] = useState<{ form: CardForm; card: SubscriberCard } | null>(null);
   const confirm = useConfirmedAction();
@@ -169,25 +163,7 @@ function SubscriberView({ card }: { card: SubscriberCard }) {
         actions={
           <CardActions<CardForm | RecordAction>
             rowName={card.name}
-            actions={[
-              ...(canWrite
-                ? [
-                    { key: "edit" as const, label: "Змінити" },
-                    { key: "tariff" as const, label: "Змінити тариф" },
-                  ]
-                : []),
-              ...(canWrite && datedTariffVersion(card.tariffHistory, todayKyiv()).version
-                ? [{ key: "tariffDate" as const, label: "Змінити дату тарифу" }]
-                : []),
-              ...(canChangeStatus && card.objectsActive > 0
-                ? [{ key: "suspend" as const, label: "Призупинити об'єкти" }]
-                : []),
-              ...(canChangeStatus && card.objectsSuspended > 0
-                ? [{ key: "activate" as const, label: "Активувати об'єкти" }]
-                : []),
-              ...(canChangeCode ? [{ key: "code" as const, label: "Змінити ID" }] : []),
-              ...recordActions,
-            ]}
+            {...subscriberCardActions(rights, card, todayKyiv())}
             onAction={(key) => {
               if (isCardForm(key)) openForm(key);
               else confirm.ask(planFor(card, key, () => void navigate("/subscribers")));

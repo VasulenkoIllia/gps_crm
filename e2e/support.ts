@@ -188,7 +188,13 @@ export async function rowAction(page: Page, rowName: string, action: string): Pr
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
-// The head of a card: two buttons, the rest under «Ще» (CardActions)
+// The head of a card (CardActions, D96 М1): every change under «Змінити»
+export async function cardChange(page: Page, cardName: string, item: string): Promise<void> {
+  await page.getByRole("button", { name: `Змінити: ${cardName}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+// ...and the record itself under «Ще»: archive, restore, delete
 export async function cardAction(page: Page, cardName: string, action: string): Promise<void> {
   await page.getByRole("button", { name: `Ще: ${cardName}`, exact: true }).click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();
