@@ -33,8 +33,6 @@ export interface TariffFact {
   tariffName: string;
   programId: string;
   programName: string;
-  serverId: string;
-  serverName: string;
   billingModel: BillingModel;
   priceKop: number;
 }
@@ -43,32 +41,19 @@ const TARIFF_FACT = {
   id: true,
   name: true,
   programId: true,
-  serverId: true,
   billingModel: true,
   priceKop: true,
   program: { select: { name: true } },
-  server: { select: { name: true } },
 } satisfies Prisma.TariffSelect;
 
 type TariffRow = Prisma.TariffGetPayload<{ select: typeof TARIFF_FACT }>;
 
-function toTariffFact({
-  id,
-  name,
-  programId,
-  serverId,
-  billingModel,
-  priceKop,
-  program,
-  server,
-}: TariffRow): TariffFact {
+function toTariffFact({ id, name, programId, billingModel, priceKop, program }: TariffRow): TariffFact {
   return {
     tariffId: id,
     tariffName: name,
     programId,
     programName: program.name,
-    serverId,
-    serverName: server.name,
     billingModel,
     priceKop: Number(priceKop),
   };
@@ -77,6 +62,12 @@ function toTariffFact({
 export async function findTariffFact(db: DbOrTx, id: string): Promise<TariffFact> {
   const row = await db.tariff.findUniqueOrThrow({ where: { id }, select: TARIFF_FACT });
   return toTariffFact(row);
+}
+
+// D96, Д6: for the journal, the server an object stood on before a change
+export async function findServerName(db: DbOrTx, id: string): Promise<string> {
+  const row = await db.monitoringServer.findUniqueOrThrow({ where: { id }, select: { name: true } });
+  return row.name;
 }
 
 export async function findClientTariffId(db: DbOrTx, subscriberId: string): Promise<string> {

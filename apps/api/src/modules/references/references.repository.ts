@@ -146,15 +146,10 @@ function firstInactive(parents: (InactiveParent & { isActive: boolean })[]): Ina
 export async function findInactiveParent(db: DbOrTx, ids: Partial<Record<ReferenceKind, string[]>>) {
   const parent = { select: { name: true, isActive: true } } as const;
   const tariff = await db.tariff.findFirst({
-    where: { id: { in: ids.tariffs ?? [] }, OR: [{ program: { isActive: false } }, { server: { isActive: false } }] },
-    select: { program: parent, server: parent },
+    where: { id: { in: ids.tariffs ?? [] }, program: { isActive: false } },
+    select: { program: parent },
   });
-  if (tariff) {
-    return firstInactive([
-      { kind: "programs", ...tariff.program },
-      { kind: "servers", ...tariff.server },
-    ]);
-  }
+  if (tariff) return firstInactive([{ kind: "programs", ...tariff.program }]);
   const server = await db.monitoringServer.findFirst({
     where: { id: { in: ids.servers ?? [] }, program: { isActive: false } },
     select: { program: parent },
@@ -201,10 +196,6 @@ export function findServer(db: DbOrTx, id: string) {
   });
 }
 
-export function countServerTariffs(db: DbOrTx, serverId: string): Promise<number> {
-  return db.tariff.count({ where: { serverId } });
-}
-
 export function createSimPlan(
   db: DbOrTx,
   input: Omit<SimPlanCreate, "firstCost">,
@@ -238,12 +229,10 @@ export function createTariff(
 
 export interface TariffRow extends NamedRecord {
   programId: string;
-  serverId: string;
   billingModel: BillingModel;
   priceKop: number;
   isSelected: boolean;
   programName: string;
-  serverName: string;
 }
 
 // By the module that takes the tariff: `references` knows the column and nothing about who took it (D55)
@@ -260,23 +249,15 @@ export async function findTariff(db: DbOrTx, id: string): Promise<TariffRow | nu
     select: {
       ...NAMED_SELECT,
       programId: true,
-      serverId: true,
       billingModel: true,
       priceKop: true,
       selectedAt: true,
       program: { select: { name: true } },
-      server: { select: { name: true } },
     },
   });
   if (!row) return null;
-  const { program, server, selectedAt, priceKop, ...fields } = row;
-  return {
-    ...fields,
-    priceKop: Number(priceKop),
-    isSelected: selectedAt !== null,
-    programName: program.name,
-    serverName: server.name,
-  };
+  const { program, selectedAt, priceKop, ...fields } = row;
+  return { ...fields, priceKop: Number(priceKop), isSelected: selectedAt !== null, programName: program.name };
 }
 
 export function toPriceColumn(priceKop: number): bigint {

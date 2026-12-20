@@ -178,7 +178,7 @@ describe("clients", () => {
       expect(tariff.selectedAt).not.toBeNull();
       expect(tariff.version).toBe(1);
       const change = await client.patch(`/tariffs/${client.tariffId}`, {
-        ...client.place,
+        programId: client.place.programId,
         name: "Тариф 1",
         billingModel: "month",
         priceKop: 99_999,
@@ -465,10 +465,8 @@ describe("clients", () => {
       await client.createClient({ name: "Фізособа" });
       await client.createClient(companyForm(client, { name: "Компанія" }));
       const other = await client.create("/programs", { name: "Інша" });
-      const server = await client.create("/servers", { programId: other, name: "Сервер" });
       const tariff = await client.create("/tariffs", {
         programId: other,
-        serverId: server,
         name: "Т",
         billingModel: "year",
         priceKop: 1,

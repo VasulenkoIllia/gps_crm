@@ -12,6 +12,7 @@ export interface ObjectCreateValues {
   programId?: string;
   tariffId?: string;
   ownTariffFrom?: string;
+  serverId?: string;
   addons?: object[];
   sensors?: { serialNo: string; installedOn: string }[];
   note?: string;

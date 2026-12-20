@@ -95,6 +95,7 @@ describe("the day a tariff takes over, in the lists", () => {
     const tariffId = await createTariff(client, place, { name: "Свій" });
     const id = await client.createObject({
       ownTariff: { programId: place.programId, tariffId, validFrom: NEXT_MONTH },
+      serverId: place.serverId,
     });
     expect(await objectRow(id)).toMatchObject({ hasOwnTariff: true, tariffFrom: NEXT_MONTH });
     const payerId = await client.addPayer("Другий");
@@ -103,7 +104,8 @@ describe("the day a tariff takes over, in the lists", () => {
     expect(await objectRow(id)).toMatchObject({ tariffName: "Свій", tariffFrom: NEXT_MONTH });
 
     // Its own tariff never began, so the object has been on the client's since it was connected
-    await client.call("POST", `/objects/${id}/terms`, { validFrom: TODAY, ownTariff: null });
+    const back = { validFrom: TODAY, ownTariff: null, serverId: client.place.serverId };
+    await client.call("POST", `/objects/${id}/terms`, back);
     expect(await objectRow(id)).toMatchObject({ hasOwnTariff: false, tariffFrom: NEXT_MONTH });
     const row = await owner.monitoredObject.findUniqueOrThrow({ where: { id }, select: { tariffFrom: true } });
     expect(row.tariffFrom.toISOString().slice(0, 10)).toBe(MONTH_AGO);
@@ -117,13 +119,15 @@ describe("the day a tariff takes over, in the lists", () => {
     const ownId = await createTariff(client, place, { name: "Свій" });
     const own = await client.createObject({
       ownTariff: { programId: place.programId, tariffId: ownId, validFrom: TODAY },
+      serverId: place.serverId,
     });
     const plain = await client.createObject({ connectedOn: MONTH_AGO });
     await client.call("POST", `/objects/${plain}/terms`, {
       validFrom: NEXT_MONTH,
       payerId: await client.addPayer("Б"),
     });
-    await client.call("POST", `/objects/${own}/terms`, { validFrom: NEXT_MONTH, ownTariff: null });
+    const back = { validFrom: NEXT_MONTH, ownTariff: null, serverId: client.place.serverId };
+    await client.call("POST", `/objects/${own}/terms`, back);
     const days = async (tx: Pick<DbClient, "subscriber" | "monitoredObject">) => ({
       clients: await tx.subscriber.findMany({ orderBy: { id: "asc" }, select: { id: true, tariffFrom: true } }),
       objects: await tx.monitoredObject.findMany({ orderBy: { id: "asc" }, select: { id: true, tariffFrom: true } }),

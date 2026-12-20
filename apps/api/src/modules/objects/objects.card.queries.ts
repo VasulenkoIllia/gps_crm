@@ -30,11 +30,13 @@ const CARD_ROW = {
   disconnectedOn: true,
   tariffId: true,
   hasOwnTariff: true,
+  serverId: true,
+  server: { select: { name: true } },
   note: true,
   createdAt: true,
   updatedAt: true,
   archivedAt: true,
-  subscriber: { select: { code: true, name: true } },
+  subscriber: { select: { code: true, name: true, programId: true } },
   disconnectReason: { select: { name: true } },
   addonPeriods: {
     where: { validTo: null },
@@ -161,17 +163,8 @@ function payerFrom(terms: DatedTerm[], current: DatedTerm): string {
 }
 
 function publicFact(fact: TariffFact, isOwn: boolean) {
-  const { tariffId, tariffName, programId, programName, serverName, billingModel, priceKop } = fact;
-  return {
-    tariffId,
-    tariffName,
-    programId,
-    programName,
-    serverName,
-    billingModel,
-    priceKop,
-    isOwn,
-  } satisfies ObjectTariffFact;
+  const { tariffId, tariffName, programId, programName, billingModel, priceKop } = fact;
+  return { tariffId, tariffName, programId, programName, billingModel, priceKop, isOwn } satisfies ObjectTariffFact;
 }
 
 // D70: the row mirrors the newest version, the card shows what holds today and what comes after it
@@ -204,11 +197,14 @@ export async function getObjectCard(db: DbOrTx, id: string, scope: RecordScope):
     subscriberId: row.subscriberId,
     subscriberCode: subscriber.code,
     subscriberName: subscriber.name,
+    subscriberProgramId: subscriber.programId,
     status: row.status,
     statusFrom: fromDbDate(statusFrom),
     connectedOn: fromDbDate(connectedOn),
     disconnectedOn: disconnectedOn && fromDbDate(disconnectedOn),
     disconnectReasonName: row.disconnectReason?.name ?? null,
+    serverId: row.serverId,
+    serverName: row.server.name,
     ...(await readServiceFacts(db, row)),
     addons: addonPeriods.map(({ addonId, validFrom, addon }) => ({
       addonId,

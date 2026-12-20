@@ -1,14 +1,21 @@
-import { type IdSeries, type Tariff } from "@gps_crm/shared";
+import { type IdSeries, type Server, type Tariff } from "@gps_crm/shared";
 import { describe, expect, it } from "vitest";
-import { datedTariffVersion, offeredCode, tariffLabel, tariffOptionsOf, tariffVersionsOf } from "./subscriber-form";
+import {
+  datedTariffVersion,
+  offeredCode,
+  onlyServerOf,
+  serverOptionsOf,
+  tariffFilterLabel,
+  tariffLabel,
+  tariffOptionsOf,
+  tariffVersionsOf,
+} from "./subscriber-form";
 
 const tariff = (id: string, programId: string): Tariff => ({
   id,
   version: 1,
   programId,
   programName: "Програма",
-  serverId: "server",
-  serverName: "Сервер 1",
   name: "Тариф",
   billingModel: "month",
   priceKop: 15_000,
@@ -21,10 +28,44 @@ const tariff = (id: string, programId: string): Tariff => ({
 });
 
 describe("tariffLabel", () => {
-  it("tells two tariffs of one name apart by the server, the period and the price", () => {
+  // D96, Д6: one tariff for every server of the program, so no server in its name
+  it("tells two tariffs of one name apart by the period and the price", () => {
     const label = tariffLabel(tariff("a", "p"));
-    expect(label).toContain("Тариф, Сервер 1");
-    expect(label).toContain("150,00 грн");
+    expect(label).toMatch(/^Тариф, місяць, 150,00/);
+    expect(label).not.toContain("Сервер");
+  });
+
+  it("names the program in a filter, where every program is listed", () => {
+    expect(tariffFilterLabel(tariff("a", "p"))).toMatch(/^Програма: Тариф, місяць/);
+  });
+});
+
+describe("the server of an object", () => {
+  const server = (id: string, programId: string, isActive = true): Server => ({
+    id,
+    version: 1,
+    name: id,
+    isActive,
+    archiveBatchId: null,
+    programId,
+    programName: programId,
+    url: null,
+    costs: null,
+  });
+  const servers = [server("one", "first"), server("two", "second"), server("old", "second", false)];
+
+  it("offers the servers of the program, a deactivated one marked", () => {
+    expect(serverOptionsOf(servers, "second")).toEqual([
+      { value: "two", label: "two", isActive: true },
+      { value: "old", label: "old", isActive: false },
+    ]);
+    expect(serverOptionsOf(servers, undefined)).toEqual([]);
+  });
+
+  it("takes the only active server of a program, and none of two", () => {
+    expect(onlyServerOf(serverOptionsOf(servers, "second"))).toBe("two");
+    expect(onlyServerOf([...serverOptionsOf(servers, "second"), { value: "three", isActive: true }])).toBeUndefined();
+    expect(onlyServerOf([])).toBeUndefined();
   });
 });
 
@@ -48,7 +89,6 @@ describe("tariffVersionsOf", () => {
     tariffId: id,
     tariffName: id,
     programName: "Програма",
-    serverName: "Сервер 1",
     billingModel: "month" as const,
     priceKop: 10_000,
     validFrom,

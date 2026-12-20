@@ -20,6 +20,9 @@ import {
 
 const PROGRAM = "Програма А";
 const OTHER_PROGRAM = "Програма Б";
+// references.spec.ts gives PROGRAM three servers, so an object asks which (D96, Д6)
+const SERVER = "Сервер 1";
+const SECOND_SERVER = "Сервер 2";
 const TARIFF = /^Тариф 1 2027,/;
 const OTHER_TARIFF = /^Тариф 1,/;
 const CLIENT = "Клієнт з об'єктами";
@@ -64,6 +67,7 @@ const NEW_OBJECT_LABELS = [
   "Статус",
   "Активний з",
   "Платник",
+  "Сервер",
   "Дата підключення",
   "Дата встановлення трекера",
   "Підрядник",
@@ -98,11 +102,20 @@ async function fillNewObject(page: Page, { name, imei, iccid, hasExtraDates }: N
     await typeDate(page, "Дата встановлення трекера", shownDate(WEEK_AGO));
   }
   await pick(page, "Підрядник", CONTRACTOR);
+  await pick(page, "Сервер", SERVER);
 }
 
 async function leaveForm(page: Page): Promise<void> {
   await page.getByRole("dialog").getByRole("button", { name: "Скасувати" }).first().click();
   await page.getByRole("dialog", { name: "Закрити без збереження?" }).getByRole("button", { name: "Закрити" }).click();
+}
+
+// What a list field of a form shows: antd keeps the chosen title or the placeholder beside its combobox, not in it
+function shownChoice(page: Page, label: string) {
+  return page
+    .getByRole("dialog")
+    .locator(".ant-select")
+    .filter({ has: page.getByRole("combobox", { name: label }) });
 }
 
 async function openObject(page: Page, name: string): Promise<void> {
@@ -172,6 +185,9 @@ test.describe.serial("the objects and the equipment", () => {
     // О2 put the services above the tariff: the form says where they went
     await expect(page.getByText("Послуги прибрано: вони з іншої програми")).toBeVisible();
     await form.getByLabel("Свій тариф об'єкта").uncheck();
+    // A server of the program the own tariff had would not do: the field asks again (D96, Д6)
+    await expect(shownChoice(page, "Сервер")).toHaveText("Оберіть зі списку");
+    await pick(page, "Сервер", SERVER);
     await form.getByRole("button", { name: "Додати послугу" }).click();
     await pick(page, "Послуга", ADDON);
     // A file taken off the list hands the focus to the one that took its place
@@ -187,6 +203,7 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("main")).toContainText(IMEI);
     await expect(page.getByRole("main")).toContainText(shownDate(WEEK_AGO));
     await expect(page.getByRole("main")).toContainText(CONTRACTOR);
+    await expect(page.getByRole("main")).toContainText(SERVER);
 
     await page.getByRole("tab", { name: "Послуги" }).click();
     await expect(page.getByRole("row", { name: new RegExp(ADDON) })).toBeVisible();
@@ -312,19 +329,44 @@ test.describe.serial("the objects and the equipment", () => {
     await expect(page.getByRole("row", { name: /Призупинений/ })).toHaveCount(2);
   });
 
+  // D96, Д6: within its program an object moves to another server from its card, its tariff the same
+  test("an object moves to another server of its program, with no date", async ({ page }) => {
+    await openObject(page, OBJECT);
+    await cardChange(page, OBJECT, "Сервер");
+    await expect(shownChoice(page, "Сервер")).toHaveText(SERVER);
+    await pick(page, "Сервер", SECOND_SERVER);
+    await save(page);
+    await expect(page.getByRole("main")).toContainText(SECOND_SERVER);
+    await expect(page.getByRole("main")).toContainText("(тариф клієнта)");
+    // Opened again with the list at hand, the form keeps the server the object stands on
+    await cardChange(page, OBJECT, "Сервер");
+    await expect(shownChoice(page, "Сервер")).toHaveText(SECOND_SERVER);
+    await page.getByRole("dialog").getByRole("button", { name: "Скасувати" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.getByRole("tab", { name: "Журнал дій" }).click();
+    await expect(page.getByRole("row", { name: /Зміна об'єкта.*Сервер/ })).toBeVisible();
+  });
+
   test("an object goes on a tariff of its own, and the card keeps the version", async ({ page }) => {
     await openObject(page, OBJECT);
     await expect(page.getByRole("main")).toContainText("(тариф клієнта)");
     await cardChange(page, OBJECT, "Тариф");
     await page.getByRole("dialog").getByText("Свій тариф", { exact: true }).click();
+    // A tariff of another program takes the object to a server of it (D96, Д6)
+    await pick(page, "Програма", OTHER_PROGRAM);
+    await expect(
+      page.getByRole("dialog").getByText("об'єкт перейде на сервер цієї програми", { exact: false }),
+    ).toBeVisible();
     await pick(page, "Програма", PROGRAM);
+    await expect(page.getByRole("dialog").getByRole("combobox", { name: "Сервер" })).toHaveCount(0);
     await pick(page, "Тариф", OTHER_TARIFF);
     await typeDate(page, "Діє з", shownDate(firstOfNextMonth(TODAY)));
     await save(page);
     await expect(page.getByRole("main")).toContainText("Наступний тариф");
     // Found on staging 28.11.2026: the planned own tariff had no period and no price, and the form opened on the client's
     await expect(page.getByRole("main")).toContainText(
-      new RegExp(`Тариф 1 \\(свій\\), [^,]+, (місяць|рік), .+ грн з ${shownDate(firstOfNextMonth(TODAY))}`),
+      new RegExp(`Тариф 1 \\(свій\\), (місяць|рік), .+ грн з ${shownDate(firstOfNextMonth(TODAY))}`),
     );
     await cardChange(page, OBJECT, "Тариф");
     await expect(page.getByRole("dialog").getByRole("radio", { name: "Свій тариф" })).toBeChecked();

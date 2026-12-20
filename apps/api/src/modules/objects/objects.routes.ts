@@ -7,6 +7,7 @@ import {
   objectCreateSchema,
   objectListQuerySchema,
   objectSensorParamsSchema,
+  objectServerChangeSchema,
   objectStatusChangeSchema,
   objectTermsChangeSchema,
   objectUpdateSchema,
@@ -25,7 +26,12 @@ import { activityContext, can, recordScope, recordScopeOf } from "../../core/acc
 import { API_PREFIX, type AppDeps } from "../../core/deps.js";
 import { changing, creating, idOf } from "../../core/http/route-helpers.js";
 import { parseInput } from "../../core/http/validate.js";
-import { changeObjectAddons, changeObjectStatus, changeObjectTerms } from "./objects.actions.service.js";
+import {
+  changeObjectAddons,
+  changeObjectServer,
+  changeObjectStatus,
+  changeObjectTerms,
+} from "./objects.actions.service.js";
 import { archiveObject, restoreObject } from "./objects.archive.service.js";
 import { changeClientObjectsStatus } from "./objects.client-status.service.js";
 import { addSensor, replaceDevice, replaceSim, takeSensorOff } from "./objects.equipment.service.js";
@@ -114,6 +120,16 @@ function registerRecordRoutes(app: FastifyInstance, deps: AppDeps): void {
     changing((request, id) => {
       const input = parseInput(objectTermsChangeSchema, request.body);
       return changeObjectTerms(deps, activityContext(request), recordScope(request), id, input);
+    }),
+  );
+
+  // D96, Д6: the server of the object, with no date
+  app.post(
+    `${PATH}/:id/server`,
+    write,
+    changing((request, id) => {
+      const input = parseInput(objectServerChangeSchema, request.body);
+      return changeObjectServer(deps, activityContext(request), recordScope(request), id, input);
     }),
   );
 

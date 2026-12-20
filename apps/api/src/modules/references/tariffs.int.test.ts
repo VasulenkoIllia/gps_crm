@@ -34,14 +34,14 @@ describe("tariffs", () => {
   const list = async () => items<Tariff>(await client.get("/tariffs"));
   const byName = async (name: string) => (await list()).find((tariff) => tariff.name === name);
   const select = (id: string) => owner.tariff.update({ where: { id }, data: { selectedAt: new Date() } });
-  const form = (fields: Partial<Tariff> = {}) => ({
-    ...place,
+  const newForm = (fields: Partial<Tariff> = {}) => ({
+    programId: place.programId,
     name: "Тариф 1",
     billingModel: "month",
     priceKop: 10_000,
-    version: 1,
     ...fields,
   });
+  const form = (fields: Partial<Tariff> = {}) => ({ ...newForm(), version: 1, ...fields });
 
   beforeAll(async () => {
     client = await startReferenceClient(db, owner);
@@ -59,7 +59,7 @@ describe("tariffs", () => {
     await db.$disconnect();
   });
 
-  it("holds a program, a server, a name, a period and a price", async () => {
+  it("holds a program, a name, a period and a price", async () => {
     const id = await createTariff(client, place);
 
     expect(await list()).toEqual([
@@ -71,8 +71,6 @@ describe("tariffs", () => {
         archiveBatchId: null,
         programId: place.programId,
         programName: "Програма 1",
-        serverId: place.serverId,
-        serverName: "Сервер 1",
         billingModel: "month",
         priceKop: 10_000,
         isSelected: false,
@@ -87,47 +85,33 @@ describe("tariffs", () => {
     await createTariff(client, place, { billingModel: "month", priceKop: 10_000 });
     await createTariff(client, place, { billingModel: "year", priceKop: 120_000 });
 
-    const again = await client.post("/tariffs", { ...place, name: "ТАРИФ 1", billingModel: "year", priceKop: 1 });
+    const again = await client.post("/tariffs", newForm({ name: "ТАРИФ 1", billingModel: "year", priceKop: 1 }));
 
     expect(again.statusCode).toBe(409);
     expect(again.json()).toMatchObject({
       code: "name_taken",
-      fieldErrors: { name: "Такий тариф на цьому сервері вже є" },
+      fieldErrors: { name: "Такий тариф у цій програмі вже є" },
     });
     expect(await list()).toHaveLength(2);
   });
 
-  it("allows the same tariff on another server", async () => {
-    const other = await client.create("/servers", { programId: place.programId, name: "Сервер 2" });
-
-    await createTariff(client, place);
-    await createTariff(client, { programId: place.programId, serverId: other });
-
-    expect(await list()).toHaveLength(2);
-  });
-
-  it("refuses a server of another program, by name", async () => {
+  // D96, Д6: one tariff for every server of the program, as the price does not depend on the server
+  it("takes no server, and holds one name and period once per program", async () => {
+    await client.create("/servers", { programId: place.programId, name: "Сервер 2" });
     const secondProgram = await client.create("/programs", { name: "Програма 2" });
 
-    const refused = await client.post("/tariffs", {
-      programId: secondProgram,
-      serverId: place.serverId,
-      name: "Тариф 1",
-      billingModel: "month",
-      priceKop: 10_000,
-    });
+    const withServer = await client.post("/tariffs", { ...newForm(), serverId: place.serverId });
+    await createTariff(client, place);
+    await createTariff(client, { programId: secondProgram });
 
-    expect(refused.statusCode).toBe(422);
-    expect(refused.json()).toMatchObject({
-      code: "server_not_in_program",
-      fieldErrors: { serverId: "Цей сервер не належить програмі Програма 2" },
-    });
+    expect(withServer.statusCode).toBe(400);
+    expect((await list()).map(({ programName }) => programName)).toEqual(["Програма 1", "Програма 2"]);
   });
 
   // Д1 of D96: a free tariff costs 0, not 1 kopeck put there to get past the form
   it("takes a free tariff at 0 and refuses a price below it", async () => {
-    const free = await client.post("/tariffs", { ...place, name: "Free 3 місяці", billingModel: "month", priceKop: 0 });
-    const refused = await client.post("/tariffs", { ...place, name: "Тариф 1", billingModel: "month", priceKop: -1 });
+    const free = await client.post("/tariffs", newForm({ name: "Free 3 місяці", priceKop: 0 }));
+    const refused = await client.post("/tariffs", newForm({ priceKop: -1 }));
 
     expect(free.statusCode, free.body).toBe(201);
     expect((await byName("Free 3 місяці"))?.priceKop).toBe(0);
@@ -169,15 +153,16 @@ describe("tariffs", () => {
       expect(await client.journal("reference.updated")).toEqual([]);
     });
 
-    it("does not move to another server", async () => {
+    it("does not move to another program", async () => {
       const id = await createTariff(client, place);
-      const serverId = await client.create("/servers", { programId: place.programId, name: "Сервер 2" });
+      const programId = await client.create("/programs", { name: "Програма 2" });
       await select(id);
 
-      const refused = await client.patch(`/tariffs/${id}`, form({ serverId }));
+      const refused = await client.patch(`/tariffs/${id}`, form({ programId }));
 
       expect(refused.statusCode).toBe(409);
-      expect((await byName("Тариф 1"))?.serverName).toBe("Сервер 1");
+      expect(refused.json()).toMatchObject({ code: "tariff_in_use", fieldErrors: { programId: IN_USE } });
+      expect((await byName("Тариф 1"))?.programName).toBe("Програма 1");
     });
 
     it("still lets a mistyped name be corrected", async () => {
@@ -215,7 +200,7 @@ describe("tariffs", () => {
   });
 
   describe("a new version", () => {
-    it("copies the program, the server and the period, and leaves the old tariff as it was", async () => {
+    it("copies the program and the period, and leaves the old tariff as it was", async () => {
       const oldId = await createTariff(client, place, { billingModel: "year", priceKop: 120_000 });
       await select(oldId);
 
@@ -223,7 +208,7 @@ describe("tariffs", () => {
 
       expect(await byName("Тариф 1 2027")).toMatchObject({
         id,
-        ...place,
+        programId: place.programId,
         billingModel: "year",
         priceKop: 200_000,
         isSelected: false,
@@ -263,7 +248,7 @@ describe("tariffs", () => {
       const refused = await client.post(`/tariffs/${id}/new-version`, { name: "тариф 1", priceKop: 20_000 });
 
       expect(refused.statusCode).toBe(409);
-      expect(refused.json()).toMatchObject({ fieldErrors: { name: "Такий тариф на цьому сервері вже є" } });
+      expect(refused.json()).toMatchObject({ fieldErrors: { name: "Такий тариф у цій програмі вже є" } });
     });
 
     it("gives 404 for a tariff that is not there", async () => {

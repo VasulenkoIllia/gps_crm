@@ -32,7 +32,7 @@ import {
 import { ExportButton } from "../exports/ExportButton";
 import { useListColumns } from "../list-layouts/useListColumns";
 import { useReferenceOptions } from "../references/references.api";
-import { tariffLabel, useManagerOptions } from "./subscriber-form";
+import { tariffFilterLabel, useManagerOptions } from "./subscriber-form";
 import { SubscriberCreateDrawer } from "./SubscriberCreateDrawer";
 import {
   fetchSubscriberCount,
@@ -125,7 +125,7 @@ function ListFilters({ filters, hasFilters, onChange, onReset }: ListFiltersProp
   const tariffs = useReferenceOptions("tariffs", true);
   const managers = useManagerOptions(true);
   const tariffOptions = useMemo(
-    () => (tariffs.items ?? []).map((tariff) => ({ value: tariff.id, label: tariffLabel(tariff) })),
+    () => (tariffs.items ?? []).map((tariff) => ({ value: tariff.id, label: tariffFilterLabel(tariff) })),
     [tariffs.items],
   );
   return (

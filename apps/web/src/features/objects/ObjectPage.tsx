@@ -38,6 +38,7 @@ import {
   ObjectAddonModal,
   ObjectEditModal,
   ObjectPayerModal,
+  ObjectServerModal,
   ObjectStatusModal,
   ObjectTariffModal,
 } from "./ObjectForms";
@@ -68,7 +69,7 @@ function factsOf(card: ObjectCard): Fact[] {
       ),
     },
     { label: "Програма", value: tariff.programName },
-    { label: "Сервер", value: tariff.serverName },
+    { label: "Сервер", value: card.serverName },
     { label: "Тариф", value: tariff.isOwn ? tariffText(tariff) : `${tariff.tariffName} (тариф клієнта)` },
     ...(nextTariff
       ? [
@@ -249,6 +250,7 @@ function ObjectView({ card }: { card: ObjectCard }) {
       <ObjectEditModal card={formCard} open={isOpen("edit")} onClose={closeForm} />
       <ObjectStatusModal card={formCard} open={isOpen("status")} onClose={closeForm} />
       <ObjectTariffModal card={formCard} open={isOpen("tariff")} onClose={closeForm} />
+      <ObjectServerModal card={formCard} open={isOpen("server")} onClose={closeForm} />
       <ObjectPayerModal card={formCard} open={isOpen("payer")} onClose={closeForm} />
       <ObjectAddonModal card={formCard} action="connect" open={isOpen("connectAddon")} onClose={closeForm} />
       <ObjectAddonModal

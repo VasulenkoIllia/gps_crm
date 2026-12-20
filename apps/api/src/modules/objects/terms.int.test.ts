@@ -237,22 +237,66 @@ describe("the history of an object", () => {
       const place = await createPlace(client, "Програма 2", "Сервер 2");
       const tariffId = await createTariff(client, place, { name: "Тариф 2" });
       const ownTariff = { programId: place.programId, tariffId };
+      const path = `/objects/${id}/terms`;
 
-      const own = await client.call("POST", `/objects/${id}/terms`, { validFrom: WEEK_AGO, ownTariff });
+      const own = await client.call("POST", path, { validFrom: WEEK_AGO, ownTariff, serverId: place.serverId });
 
       expect(own.statusCode).toBe(204);
       expect(await client.objectCard(id)).toMatchObject({
+        serverName: "Сервер 2",
         tariff: { tariffId, isOwn: true, programName: "Програма 2" },
       });
       expect(await names(`programId=${place.programId}`)).toHaveLength(1);
 
-      await client.call("POST", `/objects/${id}/terms`, { validFrom: TODAY, ownTariff: null });
+      await client.call("POST", path, { validFrom: TODAY, ownTariff: null, serverId: client.place.serverId });
 
       expect(await client.objectCard(id)).toMatchObject({
+        serverName: "Сервер 1",
         tariff: { tariffId: client.tariffId, isOwn: false, programName: "Програма 1" },
       });
       expect((await list())[0]).toMatchObject({ hasOwnTariff: false, programName: "Програма 1" });
-      expect(await client.journal("object.terms_changed")).toHaveLength(2);
+      expect((await client.journal("object.terms_changed")).map(({ changes }) => changes)).toEqual([
+        [
+          { field: "server", before: "Сервер 2", after: "Сервер 1" },
+          { field: "tariff", before: "Тариф 2", after: "Тариф 1" },
+        ],
+        [
+          { field: "server", before: "Сервер 1", after: "Сервер 2" },
+          { field: "tariff", before: "Тариф 1", after: "Тариф 2" },
+        ],
+      ]);
+    });
+
+    // D96, Д6: a tariff of another program takes the object to a server of it, and the form has to name one
+    it("wants a server of the new program with a tariff of another one, and keeps the server within the program", async () => {
+      const id = await client.createObject();
+      const place = await createPlace(client, "Програма 2", "Сервер 2");
+      const tariffId = await createTariff(client, place, { name: "Тариф 2" });
+      const sameProgram = await createTariff(client, client.place, { name: "Тариф 3" });
+      const path = `/objects/${id}/terms`;
+
+      const without = await client.call("POST", path, {
+        validFrom: TODAY,
+        ownTariff: { programId: place.programId, tariffId },
+      });
+      const foreign = await client.call("POST", path, {
+        validFrom: TODAY,
+        ownTariff: { programId: place.programId, tariffId },
+        serverId: client.place.serverId,
+      });
+      const within = await client.call("POST", path, {
+        validFrom: TODAY,
+        ownTariff: { programId: client.place.programId, tariffId: sameProgram },
+      });
+
+      expect(without.statusCode).toBe(422);
+      expect(without.json()).toMatchObject({ fieldErrors: { serverId: "Оберіть сервер" } });
+      expect(foreign.json()).toMatchObject({ fieldErrors: { serverId: "Оберіть сервер програми Програма 2" } });
+      expect(within.statusCode, within.body).toBe(204);
+      expect(await client.objectCard(id)).toMatchObject({
+        serverId: client.place.serverId,
+        tariff: { tariffId: sameProgram },
+      });
     });
 
     it("replaces a version that has not begun, and one of the same date", async () => {
@@ -260,9 +304,11 @@ describe("the history of an object", () => {
       const place = await createPlace(client, "Програма 2", "Сервер 2");
       const tariffId = await createTariff(client, place, { name: "Тариф 2" });
       const ownTariff = { programId: place.programId, tariffId };
-      await client.call("POST", `/objects/${id}/terms`, { validFrom: NEXT_MONTH, ownTariff });
+      const planned = { validFrom: NEXT_MONTH, ownTariff, serverId: place.serverId };
+      expect((await client.call("POST", `/objects/${id}/terms`, planned)).statusCode).toBe(204);
 
-      await client.call("POST", `/objects/${id}/terms`, { validFrom: TODAY, ownTariff: null });
+      const back = { validFrom: TODAY, ownTariff: null, serverId: client.place.serverId };
+      expect((await client.call("POST", `/objects/${id}/terms`, back)).statusCode).toBe(204);
 
       const { terms } = await client.history(id);
       expect(terms).toMatchObject([{ validFrom: TODAY, validTo: null, ownTariffName: null }, { validFrom: MONTH_AGO }]);
@@ -278,8 +324,10 @@ describe("the history of an object", () => {
       await client.call("POST", `/objects/${id}/terms`, {
         validFrom: NEXT_MONTH,
         ownTariff: { programId: place.programId, tariffId: first },
+        serverId: place.serverId,
       });
 
+      // The object stands in the program of its planned tariff already: a second one of it asks no server
       const response = await client.call("POST", `/objects/${id}/terms`, {
         validFrom: later,
         ownTariff: { programId: place.programId, tariffId: second },
@@ -308,6 +356,7 @@ describe("the history of an object", () => {
       const tariffId = await createTariff(client, place, { name: "Тариф 2" });
       const id = await client.createObject({
         ownTariff: { programId: place.programId, tariffId, validFrom: NEXT_MONTH },
+        serverId: place.serverId,
       });
       const payerId = await client.addPayer("Другий");
 
@@ -352,23 +401,64 @@ describe("the history of an object", () => {
   });
 
   describe("the tariff of the client", () => {
-    async function changeClientTariff(place: { programId: string }, tariffId: string, validFrom = TODAY) {
+    async function changeClientTariff(
+      place: { programId: string; serverId?: string },
+      tariffId: string,
+      validFrom = TODAY,
+    ) {
       const path = `/subscribers/${client.subscriberId}/tariff`;
-      return client.call("POST", path, { programId: place.programId, tariffId, validFrom });
+      return client.call("POST", path, { programId: place.programId, tariffId, validFrom, serverId: place.serverId });
     }
 
+    // D96, Д6: a tariff of another program takes the objects to the server the form named, archived ones too
     it("carries an object without a tariff of its own, program and server included", async () => {
       const id = await client.createObject();
+      const archived = await client.createObject({ name: "В архіві" });
+      await disconnect(archived);
+      await client.call("POST", `/objects/${archived}/archive`, {});
       const place = await createPlace(client, "Програма 2", "Сервер 2");
       const tariffId = await createTariff(client, place, { name: "Тариф 2" });
 
-      await changeClientTariff(place, tariffId);
+      const without = await changeClientTariff({ programId: place.programId }, tariffId);
+      const answer = await changeClientTariff(place, tariffId);
 
+      expect(without.statusCode).toBe(422);
+      expect(without.json()).toMatchObject({ fieldErrors: { serverId: "Оберіть сервер" } });
+      expect(answer.statusCode, answer.body).toBe(204);
       expect(await client.objectCard(id)).toMatchObject({
-        tariff: { tariffId, programName: "Програма 2", serverName: "Сервер 2", isOwn: false },
+        serverName: "Сервер 2",
+        tariff: { tariffId, programName: "Програма 2", isOwn: false },
       });
-      const row = await owner.monitoredObject.findUniqueOrThrow({ where: { id } });
-      expect(row).toMatchObject({ tariffId, programId: place.programId, serverId: place.serverId });
+      const rows = await owner.monitoredObject.findMany({ where: { id: { in: [id, archived] } } });
+      expect(rows).toMatchObject([
+        { tariffId, programId: place.programId, serverId: place.serverId },
+        { tariffId, programId: place.programId, serverId: place.serverId },
+      ]);
+      const [changed] = await client.journal("subscriber.tariff_changed");
+      expect(changed?.details).toEqual(expect.arrayContaining([{ field: "objectsServer", value: "Сервер 2" }]));
+      // The server has no history: the journal of each object keeps the one it left
+      const moved = await client.journal("object.updated");
+      expect(moved.map(({ entityId, changes }) => ({ entityId, changes }))).toEqual(
+        expect.arrayContaining(
+          [id, archived].map((entityId) => ({
+            entityId,
+            changes: [{ field: "server", before: "Сервер 1", after: "Сервер 2" }],
+          })),
+        ),
+      );
+      expect(moved).toHaveLength(2);
+    });
+
+    it("keeps each object on its server within the program, and asks for none", async () => {
+      const second = await client.create("/servers", { programId: client.place.programId, name: "Сервер 2" });
+      const id = await client.createObject({ serverId: second });
+      const tariffId = await createTariff(client, client.place, { name: "Тариф 2" });
+
+      const answer = await changeClientTariff({ programId: client.place.programId }, tariffId);
+
+      expect(answer.statusCode, answer.body).toBe(204);
+      expect(await client.objectCard(id)).toMatchObject({ serverId: second, tariff: { tariffId } });
+      expect(await client.journal("object.updated")).toHaveLength(0);
     });
 
     it("leaves an object with its own tariff where it is", async () => {
@@ -376,6 +466,7 @@ describe("the history of an object", () => {
       const ownId = await createTariff(client, place, { name: "Свій" });
       const id = await client.createObject({
         ownTariff: { programId: place.programId, tariffId: ownId, validFrom: MONTH_AGO },
+        serverId: place.serverId,
       });
       const tariffId = await createTariff(client, client.place, { name: "Тариф 2" });
 
@@ -394,6 +485,62 @@ describe("the history of an object", () => {
 
       const row = await owner.monitoredObject.findUniqueOrThrow({ where: { id } });
       expect(row.tariffId).toBe(tariffId);
+    });
+  });
+
+  // D96, Д6: the server of an object, with no date and no history
+  describe("the server", () => {
+    const changeServer = (id: string, serverId: string) => client.call("POST", `/objects/${id}/server`, { serverId });
+
+    it("moves an object to another server of its program, and the journal says from which", async () => {
+      const id = await client.createObject();
+      const second = await client.create("/servers", { programId: client.place.programId, name: "Сервер 2" });
+
+      const answer = await changeServer(id, second);
+      const again = await changeServer(id, second);
+
+      expect(answer.statusCode, answer.body).toBe(204);
+      expect(again.statusCode).toBe(204);
+      expect(await client.objectCard(id)).toMatchObject({ serverId: second, serverName: "Сервер 2", version: 1 });
+      expect(await names(`serverId=${second}`)).toHaveLength(1);
+      expect((await client.journal("object.updated")).map(({ changes }) => changes)).toEqual([
+        [{ field: "server", before: "Сервер 1", after: "Сервер 2" }],
+      ]);
+    });
+
+    it("refuses a server of another program, a deactivated one and a disconnected object", async () => {
+      const id = await client.createObject();
+      const other = await createPlace(client, "Програма 2", "Сервер 3");
+      const second = await client.create("/servers", { programId: client.place.programId, name: "Сервер 2" });
+      await client.post(`/servers/${second}/deactivate`);
+
+      const foreign = await changeServer(id, other.serverId);
+      const inactive = await changeServer(id, second);
+      await disconnect(id);
+      const disconnected = await changeServer(id, client.place.serverId);
+
+      expect(foreign.json()).toMatchObject({ fieldErrors: { serverId: "Оберіть сервер програми Програма 1" } });
+      expect(inactive.json()).toMatchObject({ code: "server_unavailable" });
+      expect(disconnected.json()).toMatchObject({ code: "object_disconnected" });
+      expect(await client.objectCard(id)).toMatchObject({ serverId: client.place.serverId });
+    });
+
+    it("keeps a server with objects in its program", async () => {
+      await client.createObject();
+      const programId = await client.create("/programs", { name: "Програма 2" });
+
+      const refused = await client.patch(`/servers/${client.place.serverId}`, {
+        programId,
+        name: "Сервер 1",
+        url: null,
+        version: 1,
+      });
+
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json()).toMatchObject({
+        code: "server_has_objects",
+        fieldErrors: { programId: "На сервері вже є об'єкти, тому його програму змінити не можна" },
+      });
     });
   });
 
@@ -429,10 +576,12 @@ describe("the history of an object", () => {
       const other = await createPlace(client, "Інша програма", "Інший сервер");
       const tariffId = await createTariff(client, other);
       const id = await client.createObject();
-      await client.call("POST", `/objects/${id}/terms`, {
+      const planned = await client.call("POST", `/objects/${id}/terms`, {
         validFrom: NEXT_MONTH,
         ownTariff: { programId: other.programId, tariffId },
+        serverId: other.serverId,
       });
+      expect(planned.statusCode).toBe(204);
 
       const response = await client.call("POST", `/objects/${id}/addons`, { addonId, action: "connect", date: TODAY });
 

@@ -1,3 +1,4 @@
+import { clientTariffRef } from "./seed-scale.clients.js";
 import { Sql, sql, type Plan, type Step } from "./seed-scale.plan.js";
 import { PHONE_CODES, WORDS, type WordList } from "./seed-scale.words.js";
 
@@ -108,7 +109,7 @@ const objects: Step = {
              CASE WHEN o.status = 'disconnected' THEN x.connected + ${DISCONNECTED_AFTER} END,
              CASE WHEN o.status = 'disconnected' THEN r.id END,
              p.id,
-             coalesce(own.id, t.id), coalesce(own.parent_id, t.program_id), coalesce(own.server_id, t.server_id),
+             coalesce(own.id, t.id), coalesce(own.parent_id, t.parent_id), coalesce(own.server_id, t.server_id),
              own.id IS NOT NULL, x.connected,
              CASE WHEN NOT o.archived THEN d.id END,
              CASE WHEN o.archived THEN coalesce(s.archived_at, now() - interval '10 days') END,
@@ -118,7 +119,7 @@ const objects: Step = {
            JOIN seed.object o ON o.n = x.n
            JOIN seed.client c ON c.n = o.client_n
            JOIN subscribers s ON s.id = c.id
-           JOIN tariffs t ON t.id = s.tariff_id
+           JOIN seed.ref t ON t.kind = 'tariff' AND t.n = ${clientTariffRef("c.n")}
            JOIN seed.payer p ON p.n = o.client_n
            JOIN seed.device d ON d.n = x.n
            JOIN seed.ref r ON r.kind = 'reason' AND r.n = 1 + x.n % 5

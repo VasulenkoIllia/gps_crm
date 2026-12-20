@@ -167,13 +167,18 @@ test.describe.serial("the clients", () => {
   test("a tariff changes from a date, and the card keeps the versions", async ({ page }) => {
     await openCard(page, PERSON);
     await cardChange(page, PERSON, "Тариф");
+    // D96, Д6: a tariff of another program takes the objects to a server of it, and the form asks which
+    await pick(page, "Програма", "Програма Б");
+    await expect(page.getByRole("dialog").getByText("Сервер об'єктів", { exact: true })).toBeVisible();
+    await pick(page, "Програма", PROGRAM);
+    await expect(page.getByRole("dialog").getByText("Сервер об'єктів", { exact: true })).toHaveCount(0);
     await pick(page, "Тариф", OLD_TARIFF);
     await expect(page.getByRole("dialog").getByLabel("Діє з", { exact: true })).toHaveValue(
       shownDate(firstOfNextMonth(todayKyiv())),
     );
     await save(page);
 
-    await expect(page.getByText("Тариф 1, Сервер 1", { exact: false })).toBeVisible();
+    await expect(page.getByText("Тариф 1, місяць", { exact: false })).toBeVisible();
     await cardChange(page, PERSON, "Тариф");
     // П3: the one in force now and the planned one, each under its own word
     await expect(page.getByRole("dialog").getByText("Зараз", { exact: true })).toBeVisible();

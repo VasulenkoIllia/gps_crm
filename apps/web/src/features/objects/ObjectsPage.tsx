@@ -19,7 +19,7 @@ import {
 import { ExportButton } from "../exports/ExportButton";
 import { useListColumns } from "../list-layouts/useListColumns";
 import { useReferenceOptions } from "../references/references.api";
-import { tariffLabel, useManagerOptions } from "../subscribers/subscriber-form";
+import { tariffFilterLabel, useManagerOptions } from "../subscribers/subscriber-form";
 import { SubscriberFilter } from "../subscribers/SubscriberFilter";
 import { OBJECT_COLUMNS } from "./object-columns";
 import { ObjectCreateDrawer } from "./ObjectCreateDrawer";
@@ -42,7 +42,7 @@ function ReferenceFilters({ filters, onChange }: Pick<ListFiltersProps, "filters
   const models = useReferenceOptions("tracker-models", true);
   const addons = useReferenceOptions("addons", true);
   const tariffOptions = useMemo(
-    () => (tariffs.items ?? []).map((tariff) => ({ value: tariff.id, label: tariffLabel(tariff) })),
+    () => (tariffs.items ?? []).map((tariff) => ({ value: tariff.id, label: tariffFilterLabel(tariff) })),
     [tariffs.items],
   );
   return (

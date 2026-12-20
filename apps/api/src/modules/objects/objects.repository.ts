@@ -244,10 +244,39 @@ export async function mirrorTerms(
   await tx.monitoredObject.update({ where: { id }, data: { ...mirror, tariffFrom: toDbDate(tariffFrom), updatedBy } });
 }
 
+// D96, Д6: the server of the object alone; the program and the tariff stay as they are
+export async function setServer(tx: DbOrTx, id: string, serverId: string, updatedBy: string | null): Promise<void> {
+  await tx.monitoredObject.update({ where: { id }, data: { serverId, updatedBy } });
+}
+
+// D96, Д6: an object on the client's tariff in another program than this one, which a new tariff takes out of its program
+export interface MovingObject {
+  id: string;
+  name: string;
+  subscriberId: string;
+  serverName: string;
+}
+
+// The objects on the client's tariff that a tariff of another program moves, archived ones too, with the server they
+// leave: it has no history, so the journal of each keeps it (D96, Д6). One client's objects, as the status of them all
+export async function findFollowersOutside(
+  tx: DbOrTx,
+  subscriberId: string,
+  programId: string,
+): Promise<MovingObject[]> {
+  const rows = await tx.monitoredObject.findMany({
+    where: { subscriberId, hasOwnTariff: false, programId: { not: programId } },
+    select: { id: true, name: true, subscriberId: true, server: { select: { name: true } } },
+    orderBy: { id: "asc" },
+  });
+  return rows.map(({ server, ...row }) => ({ ...row, serverName: server.name }));
+}
+
+// The server comes only with a move to another program (D96, Д6)
 export async function followTariff(
   tx: DbOrTx,
   subscriberId: string,
-  tariff: TariffMirror,
+  tariff: Omit<TariffMirror, "serverId"> & { serverId?: string },
   updatedBy: string | null,
 ): Promise<void> {
   await tx.monitoredObject.updateMany({

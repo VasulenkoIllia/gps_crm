@@ -147,7 +147,8 @@ export function addObject(
       status: "active",
       statusFrom: connected,
       connectedOn: connected,
-      tariff: client.tariff.label,
+      tariff: client.tariff.name,
+      server: client.tariff.serverName,
       payer: client.payer.name,
       ...(addons.length > 0 ? { addon: addons.map((addon) => addon.name).join(", ") } : {}),
     }),
@@ -260,11 +261,14 @@ export function changeTerms(
     const changes: DemoEvent["changes"] = {};
     if (change.tariff) {
       takeTariff(change.tariff, moment);
-      changes.tariff = [client.tariff.label, change.tariff.label];
+      changes.tariff = [client.tariff.name, change.tariff.name];
+      // D96, Д6: a tariff of another program takes the object to a server of it, as changeObjectTerms does
+      const isMoving = state.row.program_id !== change.tariff.programId;
+      if (isMoving) changes.server = [client.tariff.serverName, change.tariff.serverName];
       Object.assign(state.row, {
         tariff_id: change.tariff.id,
         program_id: change.tariff.programId,
-        server_id: change.tariff.serverId,
+        ...(isMoving ? { server_id: change.tariff.serverId } : {}),
         has_own_tariff: true,
         tariff_from: change.from,
       });

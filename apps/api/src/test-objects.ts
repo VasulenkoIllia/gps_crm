@@ -62,6 +62,7 @@ export async function startObjectApi(db: DbClient, owner: DbClient, jobs?: JobQu
       installedOn: MONTH_AGO,
       sim: { iccid: nextIccid() },
       payerId: self.payerId,
+      serverId: self.place.serverId,
       ...fields,
     }),
     createObject: async (fields?: object) => {

@@ -4,7 +4,15 @@ import { dateText } from "./dates.ts";
 import { deviceChoiceSchema, pastDateSchema, sensorChoiceSchema, simChoiceSchema } from "./equipment.ts";
 import { decodeListCursor, listCursorSchema } from "./list-cursor.ts";
 import { isLivePeriod, periodOn, type DatedPeriod } from "./periods.ts";
-import { BILLING_MODELS, emptyToNull, noteTextSchema, pageOf, versionField, type BillingModel } from "./references.ts";
+import {
+  BILLING_MODELS,
+  emptyToNull,
+  noteTextSchema,
+  pageOf,
+  serverIdSchema,
+  versionField,
+  type BillingModel,
+} from "./references.ts";
 import { SORT_ORDERS, subscriberCountSchema, tariffValidFromSchema } from "./subscribers.ts";
 import type { StatusMeta } from "./users.ts";
 
@@ -98,6 +106,8 @@ export const objectCreateSchema = z
     contractorId: optionalId.optional(),
     sim: simChoiceSchema,
     payerId: z.uuid(PAYER_TEXT),
+    // D96, Д6: a server of the program the object stands in, its own tariff's if it has one
+    serverId: serverIdSchema,
     ownTariff: z.strictObject({ ...ownTariffFields, validFrom: tariffValidFromSchema }).optional(),
     addons: z.array(addonStartSchema).max(ADDONS_MAX).default([]),
     sensors: z.array(sensorStartSchema).max(SENSORS_MAX).default([]),
@@ -200,6 +210,8 @@ export const objectTermsChangeSchema = z
     validFrom: tariffValidFromSchema,
     payerId: z.uuid(PAYER_TEXT).optional(),
     ownTariff: z.strictObject(ownTariffFields).nullable().optional(),
+    // D96, Д6: asked only when the tariff takes the object to another program, as the server must be one of it
+    serverId: serverIdSchema.optional(),
   })
   .superRefine((input, context) => {
     if (input.payerId === undefined && input.ownTariff === undefined) {
@@ -210,6 +222,10 @@ export const objectTermsChangeSchema = z
     }
   });
 export type ObjectTermsChange = z.infer<typeof objectTermsChangeSchema>;
+
+// D96, Д6: the server of an object changes on its own, with no date: it has no history, the journal keeps the change
+export const objectServerChangeSchema = z.strictObject({ serverId: serverIdSchema });
+export type ObjectServerChange = z.infer<typeof objectServerChangeSchema>;
 
 export const OBJECT_ADDON_ACTIONS = { connect: "Підключити", disconnect: "Відключити" } as const;
 export type ObjectAddonAction = keyof typeof OBJECT_ADDON_ACTIONS;
@@ -323,7 +339,6 @@ const tariffFactSchema = z.strictObject({
   tariffName: z.string(),
   programId: z.string(),
   programName: z.string(),
-  serverName: z.string(),
   // The period and the price of a tariff are frozen once it is taken (П9): a planned one reads in full, as on the client
   billingModel: z.enum(Object.keys(BILLING_MODELS) as [BillingModel, ...BillingModel[]]),
   priceKop: z.number(),
@@ -340,11 +355,16 @@ export const objectCardSchema = z.strictObject({
   subscriberId: z.string(),
   subscriberCode: z.string(),
   subscriberName: z.string(),
+  // D96, Д6: back on the client's tariff an object stands in the client's program, and wants a server of it if that is another
+  subscriberProgramId: z.string(),
   status: z.enum(OBJECT_STATUS_KEYS),
   statusFrom: z.string(),
   connectedOn: z.string(),
   disconnectedOn: z.string().nullable(),
   disconnectReasonName: z.string().nullable(),
+  // The object's own, not the tariff's (D96, Д6): with a program planned ahead, already a server of that program
+  serverId: z.string(),
+  serverName: z.string(),
   // What holds today, whatever the date of a version planned on top of it (D70)
   tariff: tariffFactSchema,
   nextTariff: z.strictObject({ ...tariffFactSchema.shape, validFrom: z.string() }).nullable(),

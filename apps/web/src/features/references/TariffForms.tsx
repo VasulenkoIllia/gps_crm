@@ -4,12 +4,10 @@ import {
   moneyToText,
   PROGRAM_REQUIRED,
   referenceNameSchema,
-  SERVER_REQUIRED,
   type BillingModel,
   type Tariff,
 } from "@gps_crm/shared";
 import { Form, Input, Radio } from "antd";
-import { useMemo } from "react";
 import { DictSelect, FactList, FormModal, Money, MoneyInput, zodRule } from "../../ui";
 import type { RowFormProps } from "./ReferenceTab";
 import { kopOfField, useReferenceSave } from "./reference-form";
@@ -22,7 +20,6 @@ const ANSWER_FIELDS = { priceKop: "price" };
 
 interface TariffValues {
   programId: string;
-  serverId: string;
   name: string;
   billingModel: BillingModel;
   price: string;
@@ -31,12 +28,6 @@ interface TariffValues {
 export function TariffForm({ row, open, onClose }: RowFormProps<Tariff>) {
   const [form] = Form.useForm<TariffValues>();
   const programs = useReferenceOptions("programs", open);
-  const servers = useReferenceOptions("servers", open);
-  const programId = Form.useWatch("programId", form);
-  const serverOptions = useMemo(() => {
-    const wanted = new Set((servers.items ?? []).filter((s) => s.programId === programId).map((s) => s.id));
-    return servers.options.filter((option) => wanted.has(option.value));
-  }, [servers.items, servers.options, programId]);
   const save = useReferenceSave(
     (input: object) => (row ? updateReference("tariffs", row.id, input) : createReference("tariffs", input)),
     { form, renamed: ANSWER_FIELDS, clearFields: ["name", "price"], isNew: !row, onDone: onClose },
@@ -67,22 +58,6 @@ export function TariffForm({ row, open, onClose }: RowFormProps<Tariff>) {
           isLoading={programs.isLoading}
           hasError={programs.hasError}
           disabled={isFrozen}
-          onChange={() => form.setFieldValue("serverId", undefined)}
-        />
-      </Form.Item>
-      <Form.Item
-        label="Сервер"
-        name="serverId"
-        required
-        initialValue={row?.serverId}
-        rules={[{ required: true, message: SERVER_REQUIRED }]}
-      >
-        <DictSelect
-          options={serverOptions}
-          isLoading={servers.isLoading}
-          hasError={servers.hasError}
-          disabled={isFrozen}
-          emptyText={programId ? "У цієї програми ще немає серверів" : "Спершу оберіть програму"}
         />
       </Form.Item>
       <Form.Item label="Назва" name="name" required initialValue={row?.name} rules={[zodRule(referenceNameSchema)]}>
@@ -140,7 +115,6 @@ export function TariffVersionModal({ source, onClose }: TariffVersionModalProps)
         <FactList
           items={[
             { label: "Програма", value: source.programName },
-            { label: "Сервер", value: source.serverName },
             { label: "Період", value: BILLING_MODELS[source.billingModel] },
             { label: "Чинна ціна", value: <Money kop={source.priceKop} /> },
           ]}

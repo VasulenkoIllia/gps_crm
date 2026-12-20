@@ -7,6 +7,7 @@ import {
   paymentFormat,
   subscriberCreateSchema,
   subscriberListQuerySchema,
+  subscriberTariffInputSchema,
   subscriberUpdateSchema,
 } from "./subscribers.ts";
 
@@ -154,6 +155,18 @@ describe("the form of a client", () => {
     const issues = subscriberUpdateSchema.safeParse({ type: "B2C", name: "Клієнт", version: 1 }).error?.issues ?? [];
     expect(issues.map((issue) => issue.path.join("."))).toEqual(
       expect.arrayContaining(["crmUrl", "taxId", "managerId", "graceDays", "discountKop", "note"]),
+    );
+  });
+});
+
+// D96, Д6: a server only for the objects a tariff of another program takes along
+describe("a change of the tariff", () => {
+  it("takes a server for the objects, and goes without one", () => {
+    const change = { programId: ID, tariffId: ID, validFrom: today };
+    expect(subscriberTariffInputSchema.safeParse(change).success).toBe(true);
+    expect(subscriberTariffInputSchema.safeParse({ ...change, serverId: ID }).success).toBe(true);
+    expect(subscriberTariffInputSchema.safeParse({ ...change, serverId: "" }).error?.issues[0]?.message).toBe(
+      "Оберіть сервер",
     );
   });
 });

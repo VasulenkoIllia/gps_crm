@@ -17,7 +17,6 @@ const version = (validFrom: string, validTo: string | null = null) => ({
   tariffId: "tariff",
   tariffName: "Базовий",
   programName: "Unitrack",
-  serverName: "Сервер 1",
   billingModel: "month" as const,
   priceKop: 15_000,
   validFrom,

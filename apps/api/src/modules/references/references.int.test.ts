@@ -155,8 +155,10 @@ describe("the plain reference lists", () => {
       expect(refused.json()).toMatchObject({ fieldErrors: { programId: "Оберіть програму" } });
     });
 
-    it("moves to another program only while it has no tariffs", async () => {
+    // D96, Д6: the tariffs of its program do not hold a server; an object on it does (objects.int.test.ts)
+    it("moves to another program, whatever tariffs the program has", async () => {
       const place = await createPlace(client);
+      await createTariff(client, place);
       const programId = await client.create("/programs", { name: "Програма 2" });
       const moved = await client.patch(`/servers/${place.serverId}`, {
         programId,
@@ -168,16 +170,6 @@ describe("the plain reference lists", () => {
       expect((await client.journal("reference.updated"))[0]?.changes).toEqual([
         { field: "program", before: "Програма 1", after: "Програма 2" },
       ]);
-
-      await createTariff(client, { programId, serverId: place.serverId });
-      const refused = await client.patch(`/servers/${place.serverId}`, {
-        programId: place.programId,
-        name: "Сервер 1",
-        url: null,
-        version: 2,
-      });
-      expect(refused.statusCode).toBe(409);
-      expect(refused.json()).toMatchObject({ code: "server_has_tariffs" });
     });
 
     it("shows no cost to a person without `cost.read`, and says so with a null", async () => {

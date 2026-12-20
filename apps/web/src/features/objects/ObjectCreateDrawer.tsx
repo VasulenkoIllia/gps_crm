@@ -25,7 +25,8 @@ const ANSWER_FIELDS = {
   "ownTariff.tariffId": "tariffId",
   "ownTariff.validFrom": "ownTariffFrom",
 };
-// objects.md §5: the next object of the same client keeps the client, the tariff, the payer, the day and the contractor
+// objects.md §5: the next object of the same client keeps the client, the tariff, the server, the payer, the day and the
+// contractor
 const NEXT_OBJECT_CLEARS = [
   ["device", "imei"],
   ["device", "modelId"],
@@ -163,7 +164,7 @@ export function ObjectCreateDrawer({ open, onClose, subscriberId }: ObjectCreate
       </Form.Item>
       <h3 className="form-section-title">Додаткові послуги</h3>
       <ObjectAddonFields open={open} programId={hasOwnTariff ? ownProgramId : client.data?.programId} />
-      <h3 className="form-section-title">Тариф</h3>
+      <h3 className="form-section-title">Тариф і сервер</h3>
       <ObjectTariffFields open={open} client={client.data} />
       <h3 className="form-section-title">Додатково</h3>
       <ObjectExtraDateFields />

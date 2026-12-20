@@ -14,7 +14,7 @@ import { DateInput, DictSelect, FormModal, zodRule } from "../../ui";
 import { PastDateField } from "../equipment/EquipmentFields";
 import { defaultValidFrom, useRecordSave } from "../references/reference-form";
 import { refreshClients } from "../subscribers/subscribers.api";
-import { TariffFields } from "../subscribers/TariffFields";
+import { ServerField, TariffFields } from "../subscribers/TariffFields";
 import { useReferenceOptions } from "../references/references.api";
 import { statusFromLabel, useAddonOptions, usePayerOptions } from "./object-form";
 import { objectAction, updateObject } from "./objects.api";
@@ -125,7 +125,10 @@ interface TariffValues {
   validFrom: string;
   programId?: string;
   tariffId?: string;
+  serverId?: string;
 }
+
+const NEW_PROGRAM_SERVER_NOTE = "Тариф іншої програми: об'єкт перейде на сервер цієї програми";
 
 // D93, К7: a change of the object's own tariff planned ahead, which a new change replaces. A plan of the client's tariff
 // is no version of the object: with the tariff of the client both now and next, the object only follows it
@@ -141,6 +144,12 @@ export function ObjectTariffModal({ card, open, onClose }: ObjectFormProps) {
   const shown = card.nextTariff ?? card.tariff;
   const ownProgramId = (card.nextTariff?.isOwn ? card.nextTariff : card.tariff).programId;
   const source = Form.useWatch("source", form) as TariffSource | undefined;
+  const chosenOwnProgramId = Form.useWatch("programId", form);
+  // D96, Д6: the row stands in the program of the newest version, and a tariff of another one asks for its server. The
+  // first render has no watched source yet: it reads as the one the form opens on
+  const sourceShown = source ?? (shown.isOwn ? "own" : "client");
+  const newProgramId = sourceShown === "own" ? chosenOwnProgramId : card.subscriberProgramId;
+  const isMoving = newProgramId !== undefined && newProgramId !== shown.programId;
   const save = useRecordSave((input: object) => objectAction(card.id, "terms", input), {
     form,
     renamed: { "ownTariff.programId": "programId", "ownTariff.tariffId": "tariffId" },
@@ -152,8 +161,15 @@ export function ObjectTariffModal({ card, open, onClose }: ObjectFormProps) {
       {...save.modal}
       title="Змінити тариф"
       open={open}
-      onSubmit={({ source: chosen, validFrom, programId, tariffId }) =>
-        save.submit({ validFrom, ownTariff: chosen === "own" ? { programId, tariffId } : null }, false)
+      onSubmit={({ source: chosen, validFrom, programId, tariffId, serverId }) =>
+        save.submit(
+          {
+            validFrom,
+            ownTariff: chosen === "own" ? { programId, tariffId } : null,
+            ...(isMoving ? { serverId } : {}),
+          },
+          false,
+        )
       }
     >
       <Form.Item name="source" initialValue={shown.isOwn ? "own" : "client"}>
@@ -175,6 +191,27 @@ export function ObjectTariffModal({ card, open, onClose }: ObjectFormProps) {
           <DateInput className="form-control-wide" />
         </Form.Item>
       )}
+      {isMoving && <ServerField open={open} programId={newProgramId} extra={NEW_PROGRAM_SERVER_NOTE} />}
+    </FormModal>
+  );
+}
+
+interface ServerValues {
+  serverId: string;
+}
+
+// D96, Д6: the server of the object, from now: it has no date and no history, the journal keeps the change
+export function ObjectServerModal({ card, open, onClose }: ObjectFormProps) {
+  const [form] = Form.useForm<ServerValues>();
+  const save = useRecordSave((input: ServerValues) => objectAction(card.id, "server", input), {
+    form,
+    refresh: refreshClients,
+    onDone: onClose,
+  });
+  return (
+    <FormModal {...save.modal} title="Змінити сервер" open={open} onSubmit={(values) => save.submit(values, false)}>
+      <p className="form-note">Об'єкт перейде на інший сервер своєї програми відразу. Тариф і ціна не зміняться.</p>
+      <ServerField open={open} programId={(card.nextTariff ?? card.tariff).programId} initialValue={card.serverId} />
     </FormModal>
   );
 }

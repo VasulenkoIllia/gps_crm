@@ -407,21 +407,20 @@ model MonitoringServer {
   updatedBy      String?  @map("updated_by") @db.Uuid
 
   program Program           @relation(fields: [programId], references: [id], onDelete: Restrict)
-  tariffs Tariff[]
   objects MonitoredObject[]
 
   @@unique([programId, nameNorm])
-  // What the foreign key of tariffs points at: a tariff cannot name a server of another program, whoever writes it
+  // What the foreign key of objects points at: an object cannot stand on a server of another program (D96, Д6)
   @@unique([id, programId])
   @@index([archiveBatchId])
   @@map("monitoring_servers")
 }
 
-// The name repeats per period: one tariff by the month and by the year (references.md §10, D54)
+// The name repeats per period: one tariff by the month and by the year (references.md §10, D54). A tariff belongs to its
+// program alone: the server is the object's (D96, Д6)
 model Tariff {
   id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   programId      String       @map("program_id") @db.Uuid
-  serverId       String       @map("server_id") @db.Uuid
   name           String
   nameNorm       String       @map("name_norm")
   billingModel   BillingModel @map("billing_model")
@@ -439,22 +438,19 @@ model Tariff {
   updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   updatedBy      String?      @map("updated_by") @db.Uuid
 
-  program  Program          @relation(fields: [programId], references: [id], onDelete: Restrict)
-  server   MonitoringServer @relation(fields: [serverId, programId], references: [id, programId], onDelete: Restrict, onUpdate: Restrict)
-  basedOn  Tariff?          @relation("TariffVersions", fields: [basedOnId], references: [id], onDelete: SetNull)
-  versions Tariff[]         @relation("TariffVersions")
+  program  Program  @relation(fields: [programId], references: [id], onDelete: Restrict)
+  basedOn  Tariff?  @relation("TariffVersions", fields: [basedOnId], references: [id], onDelete: SetNull)
+  versions Tariff[] @relation("TariffVersions")
 
   subscribers       Subscriber[]
   subscriberPeriods SubscriberTariffPeriod[]
   objects           MonitoredObject[]
   ownTerms          ObjectServiceTerm[]
 
-  @@unique([serverId, nameNorm, billingModel])
-  // What the foreign key of subscribers points at: a client cannot hold a tariff of another program, whoever writes it
+  // The order of the list too: by program, then by name and period (references.md §5)
+  @@unique([programId, nameNorm, billingModel])
+  // What the foreign keys of subscribers and objects point at: neither holds a tariff of another program, whoever writes it
   @@unique([id, programId])
-  // What the foreign key of objects points at: an object cannot read a server or a program off another tariff
-  @@unique([id, serverId, programId])
-  @@index([programId, serverId, nameNorm, billingModel, id])
   @@index([archiveBatchId])
   @@index([basedOnId])
   @@map("tariffs")
@@ -977,9 +973,10 @@ model Sensor {
 }
 
 // An object of monitoring. MonitoredObject and not Object: the name a generated type must not take from the language.
-// status, payer_id, tariff_id, program_id and server_id repeat the newest versions of the histories below (D70): every filter
-// of the list reads them, and on millions of objects a join with the history would cost every page. The composite foreign key
-// keeps the program and the server to the tariff, and only a tariff of their own stops an object following its client.
+// status, payer_id, tariff_id and program_id repeat the newest versions of the histories below (D70): every filter of the list
+// reads them, and on millions of objects a join with the history would cost every page. The composite foreign keys keep the
+// tariff and the server to the program, and only a tariff of their own stops an object following its client. The server is
+// the object's own, with no history: it changes with its own action or with the program (D96, Д6).
 model MonitoredObject {
   id                 String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   subscriberId       String       @map("subscriber_id") @db.Uuid
@@ -1019,8 +1016,8 @@ model MonitoredObject {
   disconnectReason DisconnectReason? @relation(fields: [disconnectReasonId], references: [id], onDelete: Restrict)
   payer            Payer             @relation(fields: [payerId], references: [id], onDelete: Restrict)
   program          Program           @relation(fields: [programId], references: [id], onDelete: Restrict)
-  server           MonitoringServer  @relation(fields: [serverId], references: [id], onDelete: Restrict)
-  tariff           Tariff            @relation(fields: [tariffId, serverId, programId], references: [id, serverId, programId], onDelete: Restrict, onUpdate: Restrict)
+  server           MonitoringServer  @relation(fields: [serverId, programId], references: [id, programId], onDelete: Restrict, onUpdate: Restrict)
+  tariff           Tariff            @relation(fields: [tariffId, programId], references: [id, programId], onDelete: Restrict, onUpdate: Restrict)
   currentDevice    Device?           @relation(fields: [currentDeviceId], references: [id], onDelete: Restrict)
 
   statusPeriods       ObjectStatusPeriod[]

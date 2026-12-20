@@ -1,7 +1,6 @@
 import {
   PROGRAM_REQUIRED,
   REFERENCE_ENTITY_TYPES,
-  SERVER_REQUIRED,
   type CreatedReference,
   type TariffCreate,
   type TariffUpdate,
@@ -26,22 +25,11 @@ import * as repo from "./references.repository.js";
 const TARIFF_IN_USE = "Тариф уже використовується. Для нової ціни створіть нову версію тарифу";
 
 // What a client's bill rests on. A name is only a word: it can still be corrected on a tariff in use (references.md П9)
-const FROZEN_FIELDS = ["programId", "serverId", "billingModel", "priceKop"] as const;
+const FROZEN_FIELDS = ["programId", "billingModel", "priceKop"] as const;
 
-type TariffPlace = Pick<TariffCreate, "programId" | "serverId">;
-
-// The database refuses this too (a foreign key on both columns): here it gets the words of the module doc
-async function requirePlace(tx: DbOrTx, place: TariffPlace) {
-  const program = await requireActive(tx, "programs", place.programId, "programId", PROGRAM_REQUIRED);
-  const server = await repo.findServer(tx, place.serverId);
-  if (!server?.isActive) {
-    throw new AppError(422, "parent_unavailable", SERVER_REQUIRED, { serverId: SERVER_REQUIRED });
-  }
-  if (server.programId !== program.id) {
-    const message = `Цей сервер не належить програмі ${program.name}`;
-    throw new AppError(422, "server_not_in_program", message, { serverId: message });
-  }
-  return { program, server };
+// A tariff hangs off its program alone: the server is the object's (D96, Д6)
+function requireProgram(tx: DbOrTx, programId: string) {
+  return requireActive(tx, "programs", programId, "programId", PROGRAM_REQUIRED);
 }
 
 function tariffInUse(fields: readonly string[]): AppError {
@@ -55,7 +43,7 @@ export function createTariff(
   input: TariffCreate,
 ): Promise<CreatedReference> {
   return writeReference(deps, "tariffs", async (tx) => {
-    const { program, server } = await requirePlace(tx, input);
+    const program = await requireProgram(tx, input.programId);
     const { id } = await repo.createTariff(tx, input, actorIdOf(context));
     await recordActivity(tx, context, {
       action: "reference.created",
@@ -64,7 +52,6 @@ export function createTariff(
       details: {
         label: input.name,
         program: program.name,
-        server: server.name,
         billingModel: input.billingModel,
         priceKop: input.priceKop,
       },
@@ -96,19 +83,16 @@ async function writeFrozenFields(
   input: TariffUpdate,
   frozen: readonly string[],
 ): Promise<void> {
-  const { name, programId, serverId, billingModel } = input;
-  const values = { name, programId, serverId, billingModel, priceKop: repo.toPriceColumn(input.priceKop) };
+  const { name, programId, billingModel } = input;
+  const values = { name, programId, billingModel, priceKop: repo.toPriceColumn(input.priceKop) };
   const count = await repo.updateRecord(tx, "tariffs", { id, selectedAt: null }, values, actorIdOf(context));
   if (count === 0) throw tariffInUse(frozen);
 }
 
-async function placeChanges(tx: DbOrTx, before: repo.TariffRow, input: TariffUpdate): Promise<FieldChanges> {
-  if (before.programId === input.programId && before.serverId === input.serverId) return {};
-  const { program, server } = await requirePlace(tx, input);
-  return {
-    ...(before.programId === input.programId ? {} : { program: [before.programName, program.name] }),
-    ...(before.serverId === input.serverId ? {} : { server: [before.serverName, server.name] }),
-  };
+async function programChanges(tx: DbOrTx, before: repo.TariffRow, input: TariffUpdate): Promise<FieldChanges> {
+  if (before.programId === input.programId) return {};
+  const program = await requireProgram(tx, input.programId);
+  return { program: [before.programName, program.name] };
 }
 
 export async function updateTariff(
@@ -125,7 +109,7 @@ export async function updateTariff(
     if (frozen.length > 0 && before.isSelected) throw tariffInUse(frozen);
     const changes = {
       ...changedFields(before, input, ["name", "billingModel", "priceKop"]),
-      ...(await placeChanges(tx, before, input)),
+      ...(await programChanges(tx, before, input)),
     };
     if (!hasChanges(changes)) return;
     if (frozen.length > 0) await writeFrozenFields(tx, context, id, input, frozen);
@@ -134,7 +118,7 @@ export async function updateTariff(
   });
 }
 
-// П9: the old tariff stays with whoever is on it. Only the name and the price are new, the rest comes from it.
+// П9: the old tariff stays with whoever is on it. Only the name and the price are new, the program and the period come from it.
 export function createTariffVersion(
   deps: Pick<AppDeps, "db">,
   context: ActivityContext,
@@ -144,9 +128,9 @@ export function createTariffVersion(
   return writeReference(deps, "tariffs", async (tx) => {
     const source = await repo.findTariff(tx, sourceId);
     if (!source) throw notFound();
-    await requirePlace(tx, source);
-    const { programId, serverId, billingModel } = source;
-    const fields = { programId, serverId, billingModel, ...input, basedOnId: source.id };
+    await requireProgram(tx, source.programId);
+    const { programId, billingModel } = source;
+    const fields = { programId, billingModel, ...input, basedOnId: source.id };
     const { id } = await repo.createTariff(tx, fields, actorIdOf(context));
     await recordActivity(tx, context, {
       action: "reference.tariff_version_created",

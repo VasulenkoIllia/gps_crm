@@ -17,7 +17,7 @@ import { PastDateField, SensorChoiceField } from "../equipment/EquipmentFields";
 import { useReferenceOptions } from "../references/references.api";
 import { tariffVersionsOf } from "../subscribers/subscriber-form";
 import { searchSubscribers } from "../subscribers/subscribers.api";
-import { TariffFields } from "../subscribers/TariffFields";
+import { ServerField, TariffFields } from "../subscribers/TariffFields";
 import { OBJECT_FILE_TYPES, objectFileProblem } from "./object-files";
 import { refuseRepeatedAddon, statusFromLabel, useAddonOptions } from "./object-form";
 
@@ -84,14 +84,16 @@ function clientTariffText(client: SubscriberCard | undefined): string {
   const { current, next } = tariffVersionsOf(client?.tariffHistory ?? [], todayKyiv());
   const tariff = current ?? next;
   if (!client || !tariff) return "Об'єкт стане на тариф клієнта.";
-  const text = `Тариф клієнта: ${tariff.tariffName}, сервер ${tariff.serverName}, програма ${client.programName}`;
+  const text = `Тариф клієнта: ${tariff.tariffName}, програма ${client.programName}`;
   return tariff === next ? `${text}, з ${dateText(tariff.validFrom)}.` : `${text}.`;
 }
 
-// П18: the tariff of the client unless the object has its own, of any program
+// П18: the tariff of the client unless the object has its own, of any program. D96, Д6: the server is the object's, of
+// the program it stands in, the own tariff's if it has one.
 export function ObjectTariffFields({ open, client }: { open: boolean; client: SubscriberCard | undefined }) {
   const form = Form.useFormInstance();
   const hasOwnTariff = Form.useWatch("hasOwnTariff", form) as boolean | undefined;
+  const ownProgramId = Form.useWatch("programId", form) as string | undefined;
   return (
     <>
       <p className="form-note">{clientTariffText(client)}</p>
@@ -99,6 +101,7 @@ export function ObjectTariffFields({ open, client }: { open: boolean; client: Su
         <Checkbox>Свій тариф об'єкта</Checkbox>
       </Form.Item>
       {hasOwnTariff && <TariffFields open={open} dateName="ownTariffFrom" />}
+      <ServerField open={open} programId={hasOwnTariff ? ownProgramId : client?.programId} />
     </>
   );
 }

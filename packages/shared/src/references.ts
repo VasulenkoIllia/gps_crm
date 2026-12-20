@@ -111,12 +111,11 @@ const serverSchema = z.strictObject({
 });
 export type Server = z.infer<typeof serverSchema>;
 
+// A tariff of a program, whatever server an object of it stands on (D96, Д6)
 const tariffSchema = z.strictObject({
   ...baseFields,
   programId: z.string(),
   programName: z.string(),
-  serverId: z.string(),
-  serverName: z.string(),
   billingModel: z.enum(BILLING_MODEL_KEYS),
   priceKop: z.number(),
   // Chosen for a client or an object at least once: from then on the price stands (references.md П9)
@@ -174,7 +173,8 @@ export const SERVER_REQUIRED = "Оберіть сервер";
 export const OPERATOR_REQUIRED = "Оберіть оператора";
 
 const programIdSchema = z.uuid(PROGRAM_REQUIRED);
-const serverIdSchema = z.uuid(SERVER_REQUIRED);
+// The server of an object: a tariff names none (D96, Д6)
+export const serverIdSchema = z.uuid(SERVER_REQUIRED);
 const operatorIdSchema = z.uuid(OPERATOR_REQUIRED);
 
 export const emptyToNull = (value: string | null | undefined) => value || null;
@@ -236,7 +236,6 @@ export type ServerUpdate = z.infer<typeof serverUpdateSchema>;
 
 const tariffFieldsInput = {
   programId: programIdSchema,
-  serverId: serverIdSchema,
   name: referenceNameSchema,
   billingModel: z.enum(BILLING_MODEL_KEYS, { error: "Оберіть період" }),
   priceKop: amountKopSchema,

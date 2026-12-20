@@ -6,6 +6,7 @@ import {
   periodOn,
   seriesCode,
   type IdSeries,
+  type Server,
   type SubscriberType,
   type Tariff,
   type TariffVersion,
@@ -14,9 +15,28 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { fetchManagers, MANAGERS_KEY } from "./subscribers.api";
 
-// П25: the name of a tariff repeats, so what tells two apart has to be in the list itself (D54)
-export function tariffLabel({ name, serverName, billingModel, priceKop }: Tariff): string {
-  return `${name}, ${serverName}, ${BILLING_MODELS[billingModel].toLowerCase()}, ${formatMoney(priceKop)}`;
+// П25: the name of a tariff repeats by period, so what tells two apart has to be in the list itself (D54). A tariff holds
+// for every server of its program (D96, Д6).
+export function tariffLabel({ name, billingModel, priceKop }: Tariff): string {
+  return `${name}, ${BILLING_MODELS[billingModel].toLowerCase()}, ${formatMoney(priceKop)}`;
+}
+
+// A filter lists the tariffs of every program, and a name may repeat between them
+export function tariffFilterLabel(tariff: Tariff): string {
+  return `${tariff.programName}: ${tariffLabel(tariff)}`;
+}
+
+// D96, Д6: the servers an object of the program may stand on
+export function serverOptionsOf(servers: Server[] | undefined, programId: string | undefined) {
+  return (servers ?? [])
+    .filter((server) => server.programId === programId)
+    .map((server) => ({ value: server.id, label: server.name, isActive: server.isActive }));
+}
+
+// A program with one server leaves nothing to choose
+export function onlyServerOf(options: { value: string; isActive: boolean }[]): string | undefined {
+  const active = options.filter((option) => option.isActive);
+  return active.length === 1 ? active[0]?.value : undefined;
 }
 
 export interface CodeOffer {
@@ -52,10 +72,9 @@ export function datedTariffVersion(history: TariffVersion[], today: string) {
 
 export function tariffVersionText({
   tariffName,
-  serverName,
   billingModel,
-}: Pick<TariffVersion, "tariffName" | "serverName" | "billingModel">): string {
-  return `${tariffName}, ${serverName}, ${BILLING_MODELS[billingModel].toLowerCase()}`;
+}: Pick<TariffVersion, "tariffName" | "billingModel">): string {
+  return `${tariffName}, ${BILLING_MODELS[billingModel].toLowerCase()}`;
 }
 
 export function tariffOptionsOf(tariffs: Tariff[] | undefined, programId: string | undefined) {

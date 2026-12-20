@@ -365,7 +365,6 @@ describe("schema invariants", () => {
         data: { programId: program.id, name: "Сервер", nameNorm: `${NAME_PREFIX} сервер` },
       });
       const tariff = {
-        serverId: server.id,
         name: "Тариф",
         nameNorm: `${NAME_PREFIX} тариф`,
         billingModel: "month",
@@ -374,15 +373,30 @@ describe("schema invariants", () => {
       return { program, other, server, tariff };
     }
 
-    it("holds a tariff to a server of its own program", async () => {
+    // D96, Д6: a tariff of a program, whatever server; an object holds its tariff and its server to its program
+    it("holds a name and a period once per program, and an object's tariff and server to the object's program", async () => {
       const { program, other, server, tariff } = await createServer();
 
-      const foreign = db.tariff.create({ data: { ...tariff, programId: other.id } });
-      await expect(foreign).rejects.toThrow(/tariffs_server_id_program_id_fkey|Foreign key/);
-
       await db.tariff.create({ data: { ...tariff, programId: program.id } });
-      const moved = db.monitoringServer.update({ where: { id: server.id }, data: { programId: other.id } });
-      await expect(moved).rejects.toThrow(/tariffs_server_id_program_id_fkey|Foreign key/);
+      await db.tariff.create({ data: { ...tariff, programId: other.id } });
+      const again = db.tariff.create({ data: { ...tariff, name: "ТАРИФ", programId: program.id } });
+      await expect(again).rejects.toThrow(/Unique constraint|tariffs_program_id_name_norm_billing_model_key/);
+      // Nothing points at the server and its program but objects, and this test has none
+      await db.monitoringServer.update({ where: { id: server.id }, data: { programId: other.id } });
+
+      const keys = await db.$queryRaw<{ name: string; columns: string }[]>`
+        SELECT conname AS name, pg_get_constraintdef(oid) AS columns FROM pg_constraint
+        WHERE conrelid = 'objects'::regclass AND contype = 'f' AND convalidated
+          AND conname IN ('objects_tariff_id_program_id_fkey', 'objects_server_id_program_id_fkey')
+        ORDER BY conname`;
+      expect(keys.map(({ columns }) => columns)).toEqual([
+        expect.stringMatching(
+          /^FOREIGN KEY \(server_id, program_id\) REFERENCES monitoring_servers\(id, program_id\) ON UPDATE RESTRICT ON DELETE RESTRICT/,
+        ),
+        expect.stringMatching(
+          /^FOREIGN KEY \(tariff_id, program_id\) REFERENCES tariffs\(id, program_id\) ON UPDATE RESTRICT ON DELETE RESTRICT/,
+        ),
+      ]);
     });
 
     // Д1 of D96: 0 is a sum (a free program, a free tariff), a negative one is not

@@ -66,9 +66,16 @@ describe("reference contracts", () => {
     expect(serverCreateSchema.safeParse({ ...server, url: "javascript:alert(1)" }).success).toBe(false);
   });
 
+  // D96, Д6: a tariff belongs to its program, the server is the object's
+  it("takes a tariff without a server, and refuses one with it", () => {
+    const tariff = { programId: PROGRAM_ID, name: "Тариф 1", billingModel: "month", priceKop: 10_000 };
+    expect(tariffCreateSchema.safeParse(tariff).success).toBe(true);
+    expect(tariffCreateSchema.safeParse({ ...tariff, serverId: SERVER_ID }).success).toBe(false);
+  });
+
   // Д1 of D96: a free tariff is 0, a cost of a free program too
   it("takes a price from 0, in whole kopecks", () => {
-    const tariff = { programId: PROGRAM_ID, serverId: SERVER_ID, name: "Тариф 1", billingModel: "month" };
+    const tariff = { programId: PROGRAM_ID, name: "Тариф 1", billingModel: "month" };
     expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: 0 }).success).toBe(true);
     expect(tariffCreateSchema.safeParse({ ...tariff, priceKop: -1 }).error?.issues[0]?.message).toBe(
       "Вкажіть суму в гривнях, наприклад 150 або 150,50",

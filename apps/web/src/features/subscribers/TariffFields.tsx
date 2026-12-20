@@ -1,9 +1,9 @@
-import { firstOfNextMonth, todayKyiv } from "@gps_crm/shared";
+import { firstOfNextMonth, SERVER_REQUIRED, todayKyiv } from "@gps_crm/shared";
 import { Form } from "antd";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { DateInput, DictSelect } from "../../ui";
 import { useReferenceOptions } from "../references/references.api";
-import { tariffOptionsOf } from "./subscriber-form";
+import { onlyServerOf, serverOptionsOf, tariffOptionsOf } from "./subscriber-form";
 
 interface TariffFieldsProps {
   open: boolean;
@@ -38,7 +38,7 @@ interface TariffFieldProps {
   extra?: string;
 }
 
-// The tariffs of the chosen program, with the server and the period in view
+// The tariffs of the chosen program, with the period and the price in view
 export function TariffField({ open, extra }: TariffFieldProps) {
   const tariffs = useReferenceOptions("tariffs", open);
   const programId = Form.useWatch("programId") as string | undefined;
@@ -74,6 +74,50 @@ function TariffDateField({ dateName }: { dateName: string }) {
     >
       {/* D93, К7: any day, ahead too, the same for a change and an object */}
       <DateInput className="form-control-wide" />
+    </Form.Item>
+  );
+}
+
+interface ServerFieldProps {
+  open: boolean;
+  programId: string | undefined;
+  label?: string;
+  extra?: string;
+  isRequired?: boolean;
+  initialValue?: string;
+}
+
+// D96, Д6: the server an object stands on, of the program it stands in. A server of another program leaves the field,
+// and the only server of a program comes into it, so a program with one server asks nothing. No program yet is not
+// another one (ObjectAddonFields), and the value is read from the store: useWatch has none on the first render, which
+// would take the server a form opens on for a stranger. Not touched: opening a form and leaving it loses nothing.
+export function ServerField(props: ServerFieldProps) {
+  const { open, programId, label = "Сервер", extra, isRequired = true, initialValue } = props;
+  const form = Form.useFormInstance();
+  const servers = useReferenceOptions("servers", open);
+  const options = useMemo(() => serverOptionsOf(servers.items, programId), [servers.items, programId]);
+  useEffect(() => {
+    if (!servers.items || !programId) return;
+    const chosen = form.getFieldValue("serverId") as string | undefined;
+    if (options.some((option) => option.value === chosen)) return;
+    const only = onlyServerOf(options);
+    if (only !== chosen) form.setFields([{ name: "serverId", value: only, touched: false }]);
+  }, [servers.items, options, programId, form]);
+  return (
+    <Form.Item
+      label={label}
+      name="serverId"
+      required={isRequired}
+      extra={extra}
+      initialValue={initialValue}
+      rules={[{ required: isRequired, message: SERVER_REQUIRED }]}
+    >
+      <DictSelect
+        options={options}
+        isLoading={servers.isLoading}
+        hasError={servers.hasError}
+        emptyText={programId ? "У цієї програми ще немає серверів" : "Спершу оберіть програму"}
+      />
     </Form.Item>
   );
 }

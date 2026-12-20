@@ -5,6 +5,7 @@ import {
   objectListQuerySchema,
   nextObjectStatuses,
   objectCreateSchema,
+  objectServerChangeSchema,
   objectStatusChangeSchema,
   objectTariffOn,
   objectTermsChangeSchema,
@@ -25,11 +26,18 @@ const form = {
   installedOn: TODAY,
   sim: { iccid: "8938012345678901234" },
   payerId: SOME_ID,
+  serverId: SOME_ID,
 };
 
 describe("objectCreateSchema", () => {
   it("takes the fields the client marked as required", () => {
     expect(objectCreateSchema.safeParse(form).success).toBe(true);
+  });
+
+  // D96, Д6: the server is the object's, not the tariff's
+  it("wants a server", () => {
+    const { error } = objectCreateSchema.safeParse({ ...form, serverId: "" });
+    expect(error?.issues.map(({ path, message }) => [path, message])).toEqual([[["serverId"], "Оберіть сервер"]]);
   });
 
   it("takes an object without a name, and spaces as no name (О2)", () => {
@@ -146,6 +154,19 @@ describe("objectTermsChangeSchema", () => {
   it("gives a payer no date ahead through a change of the tariff either", () => {
     const validFrom = firstOfNextMonth(TODAY);
     expect(objectTermsChangeSchema.safeParse({ validFrom, payerId: SOME_ID, ownTariff: null }).success).toBe(false);
+  });
+});
+
+describe("objectServerChangeSchema", () => {
+  it("takes a server and nothing else", () => {
+    expect(objectServerChangeSchema.safeParse({ serverId: SOME_ID }).success).toBe(true);
+    expect(objectServerChangeSchema.safeParse({}).success).toBe(false);
+    expect(objectServerChangeSchema.safeParse({ serverId: SOME_ID, validFrom: TODAY }).success).toBe(false);
+  });
+
+  it("is named with a tariff of another program", () => {
+    const change = { validFrom: TODAY, ownTariff: { programId: SOME_ID, tariffId: SOME_ID }, serverId: SOME_ID };
+    expect(objectTermsChangeSchema.safeParse(change).success).toBe(true);
   });
 });
 

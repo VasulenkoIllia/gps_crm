@@ -177,7 +177,7 @@ describe("the tariff of a client", () => {
     await change(id, LAST_WEEK);
 
     const [line] = await client.journal("subscriber.tariff_changed");
-    expect(line?.changes).toEqual([{ field: "tariff", before: "Тариф 1", after: "Тариф 2 (Сервер 1)" }]);
+    expect(line?.changes).toEqual([{ field: "tariff", before: "Тариф 1", after: "Тариф 2" }]);
     expect(line?.details).toEqual(expect.arrayContaining([{ field: "validFrom", value: LAST_WEEK }]));
   });
 
@@ -194,7 +194,7 @@ describe("the tariff of a client", () => {
     const results = await Promise.all([
       client.createClient(),
       client.patch(`/tariffs/${client.tariffId}`, {
-        ...client.place,
+        programId: client.place.programId,
         name: "Тариф 1",
         billingModel: "month",
         priceKop: 55_555,

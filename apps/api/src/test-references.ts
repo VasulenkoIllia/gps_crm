@@ -112,12 +112,14 @@ export async function createPlace(
   return { programId, serverId };
 }
 
+// A tariff of the program of the place: the server is for an object (D96, Д6)
 export function createTariff(
   client: ReferenceClient,
-  place: PlaceIds,
+  place: Pick<PlaceIds, "programId">,
   fields: { name?: string; billingModel?: "month" | "year"; priceKop?: number } = {},
 ): Promise<string> {
-  return client.create("/tariffs", { name: "Тариф 1", billingModel: "month", priceKop: 10_000, ...place, ...fields });
+  const { programId } = place;
+  return client.create("/tariffs", { name: "Тариф 1", billingModel: "month", priceKop: 10_000, programId, ...fields });
 }
 
 export function createAddon(client: ReferenceClient, programIds: string[], name = "Послуга 1"): Promise<string> {

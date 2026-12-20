@@ -177,9 +177,31 @@ describe("deactivation and the way back", () => {
       await createTariff(client, place, { name: "Тариф 2" });
       await deactivate(`/tariffs/${left}`);
 
+      await deactivate(`/programs/${place.programId}`);
+
+      expect((await archive()).map(({ itemCount }) => itemCount).sort()).toEqual([1, 3]);
+    });
+
+    // D96, Д6: a tariff belongs to its program alone, so a server leaves on its own
+    it("lets a server leave without the tariffs of its program", async () => {
+      await createTariff(client, place);
+
       await deactivate(`/servers/${place.serverId}`);
 
-      expect((await archive()).map(({ itemCount }) => itemCount).sort()).toEqual([1, 2]);
+      expect(await archive()).toMatchObject([{ entityType: "monitoring_server", itemCount: 1 }]);
+      expect(await tariffs()).toMatchObject([{ isActive: true }]);
+    });
+
+    it("brings back the tariffs a server took along before Д6", async () => {
+      const tariffId = await createTariff(client, place);
+      await deactivate(`/servers/${place.serverId}`);
+      const [batch] = await archive();
+      const archiveBatchId = batch?.id ?? "";
+      await owner.tariff.update({ where: { id: tariffId }, data: { isActive: false, archiveBatchId } });
+
+      expect((await restore(archiveBatchId)).statusCode).toBe(204);
+
+      expect(await tariffs()).toMatchObject([{ isActive: true, archiveBatchId: null }]);
     });
 
     it("takes the plans of an operator along", async () => {
@@ -200,7 +222,12 @@ describe("deactivation and the way back", () => {
       await deactivate(`/sim-operators/${operatorId}`);
 
       const server = await client.post("/servers", { programId: place.programId, name: "Сервер 2" });
-      const tariff = await client.post("/tariffs", { ...place, name: "Тариф 2", billingModel: "month", priceKop: 1 });
+      const tariff = await client.post("/tariffs", {
+        programId: place.programId,
+        name: "Тариф 2",
+        billingModel: "month",
+        priceKop: 1,
+      });
       const version = await client.post(`/tariffs/${tariffId}/new-version`, { name: "Тариф 1 2027", priceKop: 1 });
       const plan = await client.post("/sim-plans", { operatorId, name: "Трекер 5" });
 
@@ -214,14 +241,14 @@ describe("deactivation and the way back", () => {
       const tariffId = await createTariff(client, place);
       await deactivate(`/tariffs/${tariffId}`);
       const [tariffBatch] = await archive();
-      await deactivate(`/servers/${place.serverId}`);
+      await deactivate(`/programs/${place.programId}`);
 
       const refused = await restore(tariffBatch?.id ?? "");
 
       expect(refused.statusCode).toBe(409);
       expect(refused.json()).toMatchObject({
         code: "restore_blocked",
-        message: "Спочатку відновіть запис «Сервер: Сервер 1»",
+        message: "Спочатку відновіть запис «Програма: Програма 1»",
       });
       expect(await tariffs()).toMatchObject([{ isActive: false }]);
       expect(await archive()).toHaveLength(2);
@@ -231,10 +258,10 @@ describe("deactivation and the way back", () => {
       const tariffId = await createTariff(client, place);
       await deactivate(`/tariffs/${tariffId}`);
       const [tariffBatch] = await archive();
-      await deactivate(`/servers/${place.serverId}`);
-      const serverBatch = (await archive()).find((batch) => batch.id !== tariffBatch?.id);
+      await deactivate(`/programs/${place.programId}`);
+      const programBatch = (await archive()).find((batch) => batch.id !== tariffBatch?.id);
 
-      expect((await restore(serverBatch?.id ?? "")).statusCode).toBe(204);
+      expect((await restore(programBatch?.id ?? "")).statusCode).toBe(204);
       expect((await restore(tariffBatch?.id ?? "")).statusCode).toBe(204);
 
       expect(await tariffs()).toMatchObject([{ isActive: true }]);

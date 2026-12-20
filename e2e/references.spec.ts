@@ -28,7 +28,7 @@ const ADDON = "Послуга 1";
 const OPERATOR = "Оператор 1";
 const PLAN_NOTE = "Для трекерів";
 const PAST_DATE = "01.01.2026";
-const CLIENT_COUNT_COLUMN = 5;
+const CLIENT_COUNT_COLUMN = 4;
 // К2 of D93: the series of a program, set before its first client
 const PERSON_TYPE = "Фізична особа (B2C)";
 const COMPANY_TYPE = "Юрособа або ФОП (B2B)";
@@ -128,20 +128,17 @@ test.describe.serial("the references", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
-  test("a tariff offers only the servers of its program", async ({ page }) => {
+  // D96, Д6: one tariff for every server of its program, the server is chosen in the object
+  test("a tariff belongs to its program, whatever server", async ({ page }) => {
     await openAddForm(page, "tariffs", "Додати тариф");
     const form = page.getByRole("dialog");
-    await pick(page, "Програма", SECOND_PROGRAM);
-    await form.getByRole("combobox", { name: "Сервер" }).click();
-    await expect(page.getByRole("option", { name: SERVER })).toHaveCount(0);
-    await form.getByRole("combobox", { name: "Сервер" }).press("Escape");
-
+    await expect(form.getByRole("combobox", { name: "Сервер" })).toHaveCount(0);
     await pick(page, "Програма", PROGRAM);
-    await pick(page, "Сервер", SERVER);
     await form.getByLabel("Назва").fill(TARIFF);
     await form.getByLabel("Ціна за період").fill("150");
     await save(page);
     await expect(page.getByRole("row", { name: new RegExp(TARIFF) })).toContainText("150,00 грн");
+    await expect(page.getByRole("columnheader", { name: "Сервер" })).toHaveCount(0);
   });
 
   test("a tariff nobody chose yet takes a corrected price", async ({ page }) => {
@@ -165,7 +162,6 @@ test.describe.serial("the references", () => {
     await openAddForm(page, "tariffs", "Додати тариф");
     const form = page.getByRole("dialog");
     await pick(page, "Програма", PROGRAM);
-    await pick(page, "Сервер", FREE_SERVER);
     await form.getByLabel("Назва").fill(FREE_TARIFF);
     await form.getByLabel("Ціна за період").fill("abc");
     await pressInForm(page, "Зберегти");
@@ -176,7 +172,7 @@ test.describe.serial("the references", () => {
     await expect(page.getByRole("row", { name: new RegExp(FREE_TARIFF) })).toContainText(/(^|[^\d,])0,00 грн/);
   });
 
-  // Д3 of D96: the server waits for Д6, which may take it from the tariff
+  // Д3 of D96: by program alone, as Д6 took the server from the tariff (the list of objects filters by it)
   test("tariffs and servers filter by program", async ({ page }) => {
     await page.goto("/references?tab=tariffs");
     await page.getByRole("combobox", { name: "Програма" }).click();

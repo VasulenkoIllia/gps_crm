@@ -16,10 +16,10 @@ import {
   type ArchiveRestorers,
 } from "../activity/index.js";
 import { releaseEquipment } from "../equipment/index.js";
-import { notFound } from "../references/index.js";
+import { notFound, requireServerOfProgram, type SelectedTariff } from "../references/index.js";
 import { lockSubscribers, refreshRollup, type ClientObjects } from "../subscribers/index.js";
 import { lockObject, objectEvent } from "./objects.helpers.js";
-import { findTariffFact, readArchiveState } from "./objects.queries.js";
+import { readArchiveState } from "./objects.queries.js";
 import * as repo from "./objects.repository.js";
 
 type ObjectDeps = Pick<AppDeps, "db">;
@@ -87,14 +87,27 @@ export async function restoreObject(
   await restoreArchiveBatch(deps.db, OBJECT_RESTORERS, context, state.batchId, scope);
 }
 
+// D96, Д6: within the program the objects keep their servers. A tariff of another program takes every object on the
+// client's tariff, archived ones too, to the server the form named: theirs belong to the program they leave. Each object
+// says so in its journal, as a change of its server from its card does.
 async function followClientTariff(
   tx: DbOrTx,
+  context: ActivityContext,
   subscriberId: string,
-  tariff: { id: string },
-  actorId: string | null,
-): Promise<void> {
-  const { tariffId, programId, serverId } = await findTariffFact(tx, tariff.id);
-  await repo.followTariff(tx, subscriberId, { tariffId, programId, serverId }, actorId);
+  tariff: SelectedTariff,
+  serverId: string | undefined,
+): Promise<string | null> {
+  const program = { id: tariff.programId, name: tariff.programName };
+  const moving = await repo.findFollowersOutside(tx, subscriberId, program.id);
+  const server = moving.length > 0 ? await requireServerOfProgram(tx, serverId, program) : null;
+  const mirror = { tariffId: tariff.id, programId: program.id, ...(server ? { serverId: server.id } : {}) };
+  await repo.followTariff(tx, subscriberId, mirror, actorIdOf(context));
+  if (!server) return null;
+  const events = moving.map((object) =>
+    objectEvent("object.updated", object, { changes: { server: [object.serverName, server.name] } }),
+  );
+  await recordActivities(tx, context, events);
+  return server.name;
 }
 
 // Only disconnected ones are left at this point: the client refuses to go with any other

@@ -16,7 +16,6 @@ const tariff = {
   tariffName: "Базовий",
   programId: "unitrack",
   programName: "Unitrack",
-  serverName: "Сервер 1",
   billingModel: "month" as const,
   priceKop: 15_000,
   isOwn: false,
@@ -29,11 +28,14 @@ const card = (fields: Partial<ObjectCard>): ObjectCard => ({
   subscriberId: "client",
   subscriberCode: "U50001",
   subscriberName: "Рухавік",
+  subscriberProgramId: "unitrack",
   status: "active",
   statusFrom: "2026-12-01",
   connectedOn: "2026-12-01",
   disconnectedOn: null,
   disconnectReasonName: null,
+  serverId: "server",
+  serverName: "Сервер 1",
   tariff,
   nextTariff: null,
   payerId: "payer",
@@ -62,7 +64,15 @@ const labels = (actions: { label: string }[]) => actions.map(({ label }) => labe
 describe("the head of an object card", () => {
   it("keeps every change under «Змінити», the tracker with them, and the record itself under «Ще»", () => {
     const { edits, more } = objectCardActions(ALL_RIGHTS, card({}));
-    expect(labels(edits)).toEqual(["Статус", "Тариф", "Платник", "Назва й примітка", "Дані трекера", "Заміна трекера"]);
+    expect(labels(edits)).toEqual([
+      "Статус",
+      "Тариф",
+      "Сервер",
+      "Платник",
+      "Назва й примітка",
+      "Дані трекера",
+      "Заміна трекера",
+    ]);
     expect(labels(more)).toEqual(["Видалити"]);
   });
 
@@ -70,6 +80,7 @@ describe("the head of an object card", () => {
     expect(labels(objectCardActions(ALL_RIGHTS, card({ device: null })).edits)).toEqual([
       "Статус",
       "Тариф",
+      "Сервер",
       "Платник",
       "Назва й примітка",
     ]);

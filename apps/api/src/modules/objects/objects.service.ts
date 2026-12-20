@@ -26,6 +26,7 @@ import {
   hasChanges,
   recordArchived,
   requireActive,
+  requireServerOfProgram,
   selectTariff,
 } from "../references/index.js";
 import { refreshRollup, requireClientPayer, requireLiveSubscriber } from "../subscribers/index.js";
@@ -41,10 +42,6 @@ const CREATE_TRANSACTION = { maxWait: 10_000, timeout: 10_000 };
 const REASON_TEXT = "Вкажіть причину відключення";
 const ADDON_TEXT = "Оберіть послугу";
 const UPDATED_FIELDS = ["name", "note"] as const;
-
-function tariffText(tariff: Pick<TariffFact, "tariffName" | "serverName">): string {
-  return `${tariff.tariffName} (${tariff.serverName})`;
-}
 
 // П24: the addon itself is checked against the program the object will stand in
 export async function requireAddonOfProgram(
@@ -114,6 +111,7 @@ async function addAddons(
 interface CreatedParts {
   object: { id: string; name: string; subscriberId: string };
   tariff: TariffFact;
+  serverName: string;
   payerName: string;
   addons: string[];
   equipment: ActivityEventInput[];
@@ -123,13 +121,14 @@ function recordCreated(
   tx: DbOrTx,
   context: ActivityContext,
   input: ObjectCreate,
-  { object, tariff, payerName, addons, equipment }: CreatedParts,
+  { object, tariff, serverName, payerName, addons, equipment }: CreatedParts,
 ) {
   const details = {
     status: input.status,
     statusFrom: input.statusFrom,
     connectedOn: input.connectedOn,
-    tariff: tariffText(tariff),
+    tariff: tariff.tariffName,
+    server: serverName,
     payer: payerName,
     ...(addons.length > 0 ? { addon: addons.join(", ") } : {}),
   };
@@ -177,6 +176,9 @@ export function createObject(
     const reasonId = input.disconnectReasonId ?? null;
     if (reasonId) await requireActive(tx, "disconnect-reasons", reasonId, "disconnectReasonId", REASON_TEXT);
     const { tariff, versions, tariffFrom } = await firstTerms(tx, input, subscriber.tariffId, actorId);
+    // D96, Д6: the program of the row is the one of the newest version, so is the server's (a foreign key on both)
+    const program = { id: tariff.programId, name: tariff.programName };
+    const server = await requireServerOfProgram(tx, input.serverId, program);
     const device = await takeDevice(tx, context, scope, input.device);
     const sim = await takeSim(tx, context, input.sim);
     // О2 (D93): without a name the object goes by the IMEI of its tracker, and keeps up with a new one (replaceDevice)
@@ -189,7 +191,7 @@ export function createObject(
       connectedOn,
       disconnectReasonId: reasonId,
       payerId,
-      tariff,
+      tariff: { tariffId: tariff.tariffId, programId: tariff.programId, serverId: server.id },
       hasOwnTariff: Boolean(input.ownTariff),
       tariffFrom,
       currentDeviceId: device.id,
@@ -203,7 +205,8 @@ export function createObject(
     const taken = { deviceId: device.id, imei: device.imei, simId: sim.id, iccid: sim.iccid };
     const equipment = await installEverything(tx, context, scope, input, object, taken);
     await refreshRollup(tx, subscriberId);
-    await recordCreated(tx, context, input, { object, tariff, payerName: payer.name, addons, equipment });
+    const parts = { object, tariff, serverName: server.name, payerName: payer.name, addons, equipment };
+    await recordCreated(tx, context, input, parts);
     return { id };
   }, CREATE_TRANSACTION);
 }

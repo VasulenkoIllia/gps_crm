@@ -10,7 +10,7 @@ export type FieldChanges = Record<string, [unknown, unknown]>;
 const NAME_TAKEN: Record<ReferenceKind, string> = {
   programs: "Така програма вже є",
   servers: "Такий сервер у цій програмі вже є",
-  tariffs: "Такий тариф на цьому сервері вже є",
+  tariffs: "Такий тариф у цій програмі вже є",
   addons: "Така послуга вже є",
   "tracker-models": "Така модель уже є",
   "sim-operators": "Такий оператор уже є",

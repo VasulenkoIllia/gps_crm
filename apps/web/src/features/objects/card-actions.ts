@@ -1,7 +1,7 @@
 import type { ObjectCard } from "@gps_crm/shared";
 import { actionsOn } from "../../ui";
 
-export const OBJECT_CARD_FORMS = ["status", "tariff", "payer", "edit", "deviceEdit", "device"] as const;
+export const OBJECT_CARD_FORMS = ["status", "tariff", "server", "payer", "edit", "deviceEdit", "device"] as const;
 export type ObjectCardForm = (typeof OBJECT_CARD_FORMS)[number];
 export type ObjectRecordAction = "archive" | "restore" | "delete";
 
@@ -23,6 +23,8 @@ export function objectCardActions(rights: ObjectCardRights, card: ObjectCard) {
     edits: actionsOn<ObjectCardForm>([
       { key: "status", label: "Статус", isOn: rights.canChangeStatus },
       { key: "tariff", label: "Тариф", isOn: rights.canChangeTerms },
+      // D96, Д6: the server is the object's, not the tariff's
+      { key: "server", label: "Сервер", isOn: rights.canChangeTerms },
       { key: "payer", label: "Платник", isOn: rights.canChangeTerms },
       { key: "edit", label: "Назва й примітка", isOn: rights.canChangeTerms },
       // О7 (D96): a model put down wrong is put right from here, in the form of «Обладнання та SIM»

@@ -10,6 +10,7 @@ export {
 } from "./references.helpers.js";
 export { listActivePrograms } from "./references.queries.js";
 export { registerReferencesRoutes } from "./references.routes.js";
+export { requireServerOfProgram } from "./references.service.js";
 export { selectTariff, type SelectedTariff } from "./tariffs.service.js";
 
 export const OWNED_TABLES = [

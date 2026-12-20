@@ -5,7 +5,15 @@ import { CODE_SORT_FORMAT, SUBSCRIBER_TYPE_KEYS, subscriberCodeSchema, type Subs
 import { listCursorSchema, decodeListCursor } from "./list-cursor.ts";
 import { MONEY_MAX_KOP, parseMoneyToKop } from "./money.ts";
 import { firstPayerOf, firstPayerSchema, paymentProblems } from "./payers.ts";
-import { BILLING_MODELS, emptyToNull, noteTextSchema, pageOf, versionField, type BillingModel } from "./references.ts";
+import {
+  BILLING_MODELS,
+  emptyToNull,
+  noteTextSchema,
+  pageOf,
+  serverIdSchema,
+  versionField,
+  type BillingModel,
+} from "./references.ts";
 import { taxIdSchema } from "./tax-id.ts";
 import type { StatusMeta } from "./users.ts";
 
@@ -170,6 +178,8 @@ export const subscriberTariffInputSchema = z.strictObject({
   programId: z.uuid(PROGRAM_TEXT),
   tariffId: z.uuid(TARIFF_REQUIRED),
   validFrom: tariffValidFromSchema,
+  // D96, Д6: a tariff of another program moves the objects on the client's tariff to a server of that program
+  serverId: serverIdSchema.optional(),
 });
 export type SubscriberTariffInput = z.infer<typeof subscriberTariffInputSchema>;
 
@@ -254,7 +264,6 @@ const tariffVersionSchema = z.strictObject({
   tariffId: z.string(),
   tariffName: z.string(),
   programName: z.string(),
-  serverName: z.string(),
   billingModel: z.enum(Object.keys(BILLING_MODELS) as [BillingModel, ...BillingModel[]]),
   priceKop: z.number(),
   validFrom: z.string(),

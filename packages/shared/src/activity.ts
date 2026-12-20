@@ -206,6 +206,8 @@ export const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   program: "Програма",
   programs: "Програми",
   server: "Сервер",
+  // D96, Д6: the server the objects on the client's tariff went to with a tariff of another program
+  objectsServer: "Сервер об'єктів",
   operator: "Оператор",
   billingModel: "Період",
   priceKop: "Ціна",
