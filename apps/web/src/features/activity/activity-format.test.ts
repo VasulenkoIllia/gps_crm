@@ -29,8 +29,23 @@ describe("formatActivityValue", () => {
     expect(formatActivityValue(value, field)).toBe(text);
   });
 
+  // Found on staging 20.12.2026: «Дата встановлення» of «Заміна SIM» read 2026-12-20
+  it.each([
+    ["installedOn", "2026-12-20", "20.12.2026"],
+    ["removedOn", "2026-12-21", "21.12.2026"],
+    ["validTo", "2027-01-31", "31.01.2027"],
+    ["signedOn", "2026-11-05", "05.11.2026"],
+    ["validUntil", "2027-12-31", "31.12.2027"],
+    ["terminatedOn", "2027-06-30", "30.06.2027"],
+    ["connectedOn", "2026-10-01", "01.10.2026"],
+    ["statusFrom", "2026-12-01", "01.12.2026"],
+  ])("shows the business date %s as the screen does", (field, value, text) => {
+    expect(formatActivityValue(value, field)).toBe(text);
+  });
+
   it("leaves a value it cannot read as it was stored", () => {
     expect(formatActivityValue("weekly", "billingModel")).toBe("weekly");
+    expect(formatActivityValue("2026-13-01", "installedOn")).toBe("2026-13-01");
   });
 
   it.each([
