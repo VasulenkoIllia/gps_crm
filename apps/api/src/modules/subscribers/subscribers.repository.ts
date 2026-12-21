@@ -165,6 +165,11 @@ export async function closeTariffPeriod(tx: DbOrTx, id: string, validTo: string)
   await tx.subscriberTariffPeriod.update({ where: { id }, data: { validTo: toDbDate(validTo) } });
 }
 
+// D97: the version in force runs on once the planned one is cancelled, after that one is emptied
+export async function reopenTariffPeriod(tx: DbOrTx, id: string): Promise<void> {
+  await tx.subscriberTariffPeriod.update({ where: { id }, data: { validTo: null } });
+}
+
 // К12 of D94: in the order given, which never lays two versions over each other on the way (planStart)
 export async function moveTariffPeriods(tx: DbOrTx, writes: StartWrite[]): Promise<void> {
   for (const write of writes) {
