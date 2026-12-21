@@ -90,6 +90,40 @@ describe("the tariff of a client", () => {
 
     const rows = items<SubscriberListItem>(await client.call("GET", "/subscribers"));
     expect(rows.find((row) => row.id === id)).toMatchObject({ tariffFrom: LAST_MONTH });
+    // D97: and no version of its own after it
+    expect(await periods(id)).toEqual([
+      expect.objectContaining({ tariffId: client.tariffId, validFrom: LAST_MONTH, validTo: null }),
+    ]);
+  });
+
+  // D97 (owner, 21.12.2026, step 37в on staging): the card showed «Наступний тариф» the same as the one in force
+  it("cancels a planned change when a change on its date goes back to the tariff in force", async () => {
+    const { id } = await client.createClient({ tariffValidFrom: LAST_MONTH });
+    await change(id, NEXT_FIRST);
+
+    expect((await change(id, NEXT_FIRST, client.tariffId)).statusCode).toBe(204);
+
+    expect(await periods(id)).toEqual([
+      expect.objectContaining({ tariffId: client.tariffId, validFrom: LAST_MONTH, validTo: null }),
+    ]);
+    expect(await client.card(id)).toMatchObject({ tariffId: client.tariffId });
+    const lines = await client.journal("subscriber.tariff_changed");
+    expect(lines.map(({ changes }) => changes)).toEqual([
+      [{ field: "tariff", before: "Тариф 2", after: "Тариф 1" }],
+      [{ field: "tariff", before: "Тариф 1", after: "Тариф 2" }],
+    ]);
+  });
+
+  it("writes nothing for the tariff in force with nothing planned", async () => {
+    const { id } = await client.createClient({ tariffValidFrom: LAST_MONTH });
+
+    expect((await change(id, NEXT_FIRST, client.tariffId)).statusCode).toBe(204);
+    expect((await change(id, LAST_WEEK, client.tariffId)).statusCode).toBe(204);
+
+    expect(await periods(id)).toEqual([
+      expect.objectContaining({ tariffId: client.tariffId, validFrom: LAST_MONTH, validTo: null }),
+    ]);
+    expect(await client.journal("subscriber.tariff_changed")).toEqual([]);
   });
 
   it("replaces the only, planned, first tariff of a new client with a later one", async () => {

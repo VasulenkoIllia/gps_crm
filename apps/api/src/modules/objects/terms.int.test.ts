@@ -1,4 +1,11 @@
-import { addDays, dateText, type ObjectListItem, type SubscriberCard, type SubscriberListItem } from "@gps_crm/shared";
+import {
+  addDays,
+  dateText,
+  periodAfter,
+  type ObjectListItem,
+  type SubscriberCard,
+  type SubscriberListItem,
+} from "@gps_crm/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DbClient } from "../../core/db/client.js";
 import { connectTestAppDatabase, connectTestDatabase } from "../../core/db/test-database.js";
@@ -485,6 +492,33 @@ describe("the history of an object", () => {
 
       const row = await owner.monitoredObject.findUniqueOrThrow({ where: { id } });
       expect(row.tariffId).toBe(tariffId);
+    });
+
+    // D97 (owner, 21.12.2026): step 37в on staging left «Наступний тариф» in the card of the client
+    it("brings the objects back and plans nothing when a planned tariff of another program goes back", async () => {
+      await changeClientTariff(client.place, client.tariffId, TODAY);
+      const id = await client.createObject();
+      const place = await createPlace(client, "Програма 2", "Сервер 2");
+      const tariffId = await createTariff(client, place, { name: "Тариф Б" });
+      await changeClientTariff(place, tariffId, NEXT_MONTH);
+
+      const answer = await changeClientTariff(client.place, client.tariffId, NEXT_MONTH);
+
+      expect(answer.statusCode, answer.body).toBe(204);
+      const history = (await clientCard()).tariffHistory;
+      expect(history).toEqual([
+        expect.objectContaining({ tariffId: client.tariffId, validFrom: TODAY, validTo: null }),
+      ]);
+      expect(periodAfter(history, TODAY)).toBeNull();
+      expect(await client.objectCard(id)).toMatchObject({
+        serverName: "Сервер 1",
+        tariff: { tariffId: client.tariffId },
+        nextTariff: null,
+      });
+      expect((await client.journal("object.updated")).map(({ changes }) => changes)).toEqual([
+        [{ field: "server", before: "Сервер 2", after: "Сервер 1" }],
+        [{ field: "server", before: "Сервер 1", after: "Сервер 2" }],
+      ]);
     });
   });
 

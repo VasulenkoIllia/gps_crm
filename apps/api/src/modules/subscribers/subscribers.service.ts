@@ -2,6 +2,7 @@ import {
   dateText,
   correctableVersion,
   firstPayerOf,
+  planReturn,
   planStart,
   planVersion,
   seriesCode,
@@ -297,14 +298,33 @@ export async function changeSubscriberCode(
 
 // П25, П27. A past version stays as it was. A new one replaces the one of the same date and every one that has not begun
 // (one change is planned at a time, К7 of D93); those close on their own start: an empty period that overlaps nothing.
-async function rewritePeriods(tx: DbOrTx, subscriberId: string, validFrom: string, today: string): Promise<void> {
-  const periods = await repo.findTariffPeriods(tx, subscriberId);
+async function rewritePeriods(tx: DbOrTx, periods: repo.TariffPeriod[], validFrom: string, today: string) {
   const { blockedBy, closings } = planVersion(periods, validFrom, today);
   if (blockedBy) {
     const message = `Вже є версія тарифу від ${dateText(blockedBy.validFrom)}: вкажіть цю дату або пізнішу`;
     throw new AppError(409, "tariff_date_overlap", message, { validFrom: message });
   }
   for (const { id, validTo } of closings) await repo.closeTariffPeriod(tx, id, validTo);
+}
+
+// D97: back to the tariff of the version in force, a change cancels the planned one and opens no version that repeats
+// it. False when there was nothing to write: that tariff holds with nothing planned.
+async function writeClientTariff(
+  tx: DbOrTx,
+  subscriberId: string,
+  version: { tariffId: string; validFrom: string; today: string; actorId: string | null },
+): Promise<boolean> {
+  const { tariffId, validFrom, today, actorId } = version;
+  const periods = await repo.findTariffPeriods(tx, subscriberId);
+  const back = planReturn(periods, validFrom, today, (period) => period.tariffId === tariffId);
+  if (!back) {
+    await rewritePeriods(tx, periods, validFrom, today);
+    await repo.openTariffPeriod(tx, subscriberId, tariffId, validFrom, actorId);
+    return true;
+  }
+  for (const { id, validTo } of back.cancelled) await repo.closeTariffPeriod(tx, id, validTo);
+  if (back.reopened) await repo.reopenTariffPeriod(tx, back.reopened);
+  return back.cancelled.length > 0 || back.reopened !== null;
 }
 
 // D91: a version of the same tariff, say from a later date, leaves the day it took over where it was
@@ -325,8 +345,8 @@ export async function changeSubscriberTariff(
     const before = await requireLiveSubscriber(tx, id, scope);
     const tariff = await selectTariff(tx, input.programId, input.tariffId);
     const actorId = actorIdOf(context);
-    await rewritePeriods(tx, id, input.validFrom, today);
-    await repo.openTariffPeriod(tx, id, tariff.id, input.validFrom, actorId);
+    const version = { tariffId: tariff.id, validFrom: input.validFrom, today, actorId };
+    if (!(await writeClientTariff(tx, id, version))) return;
     const tariffFrom = await tariffSince(tx, id, input.validFrom);
     await repo.mirrorTariff(tx, id, { programId: tariff.programId, tariffId: tariff.id, tariffFrom }, actorId);
     const objectsServer = await deps.objects.followClientTariff(tx, context, id, tariff, input.serverId);

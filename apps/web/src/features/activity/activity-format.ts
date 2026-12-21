@@ -12,7 +12,7 @@ import {
   type ActivityEvent,
   type StatusMeta,
 } from "@gps_crm/shared";
-import { formatDate } from "../../lib/dayjs";
+import { formatDate, isDateValue } from "../../lib/dayjs";
 import { EMPTY_VALUE } from "../../lib/format";
 
 type Labels = Partial<Record<string, string>>;
@@ -32,14 +32,27 @@ const STATUS_BY_ENTITY: Partial<Record<string, Partial<Record<string, StatusMeta
 };
 
 const TEXT_BY_FIELD: Partial<Record<string, (value: string) => string>> = {
-  validFrom: formatDate,
   kind: activityEntityLabel,
 };
+
+// The journal keeps a business date as YYYY-MM-DD, and the screen shows every date as ДД.ММ.РРРР (05-ui-standard.md)
+const DATE_FIELDS = new Set([
+  "validFrom",
+  "validTo",
+  "validUntil",
+  "signedOn",
+  "terminatedOn",
+  "installedOn",
+  "removedOn",
+  "connectedOn",
+  "statusFrom",
+]);
 
 const MONEY_FIELD = /Kop$/;
 
 function textOf(value: string, field: string, entityType: string | null): string {
   if (field === "status") return STATUS_BY_ENTITY[entityType ?? ""]?.[value]?.label ?? value;
+  if (DATE_FIELDS.has(field)) return isDateValue(value) ? formatDate(value) : value;
   return LABELS_BY_FIELD[field]?.[value] ?? TEXT_BY_FIELD[field]?.(value) ?? value;
 }
 

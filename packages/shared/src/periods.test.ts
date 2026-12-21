@@ -4,6 +4,7 @@ import {
   isLivePeriod,
   periodAfter,
   periodOn,
+  planReturn,
   planStart,
   planVersion,
   valueSince,
@@ -133,6 +134,47 @@ describe("planVersion", () => {
       { id: "next", validTo: "2027-01-01" },
       { id: "a", validTo: "2026-12-10" },
     ]);
+  });
+});
+
+// D97: a change back to the value of the version in force cancels the planned one instead of repeating that value
+describe("planReturn", () => {
+  const valued = (id: string, value: string, validFrom: string, validTo: string | null = null) => ({
+    ...version(id, validFrom, validTo),
+    value,
+  });
+  const back = (history: ReturnType<typeof valued>[], validFrom: string, value = "A") =>
+    planReturn(history, validFrom, TODAY, (period) => period.value === value);
+  const planned = [valued("next", "B", "2026-12-01"), valued("a", "A", "2026-01-01", "2026-12-01")];
+
+  it.each([
+    ["on the date of the planned one", "2026-12-01"],
+    ["later than it", "2026-12-20"],
+    ["today", TODAY],
+  ])("cancels the planned version and reopens the one in force, %s", (_, validFrom) => {
+    expect(back(planned, validFrom)).toEqual({ cancelled: [{ id: "next", validTo: "2026-12-01" }], reopened: "a" });
+  });
+
+  it("cancels a planned version when the change comes before it", () => {
+    const history = [valued("next", "B", "2027-01-01"), valued("a", "A", "2026-01-01", "2027-01-01")];
+    expect(back(history, "2026-12-10")).toEqual({ cancelled: [{ id: "next", validTo: "2027-01-01" }], reopened: "a" });
+  });
+
+  it("has nothing to do with nothing planned", () => {
+    expect(back([valued("a", "A", "2026-01-01")], "2026-12-01")).toEqual({ cancelled: [], reopened: null });
+  });
+
+  it("leaves a version that has begun to a new one of its date, as a mistake is fixed (П27)", () => {
+    const history = [valued("b", "B", "2026-11-01"), valued("a", "A", "2026-01-01", "2026-11-01")];
+    expect(back(history, "2026-11-01")).toBeNull();
+  });
+
+  it("is no return for another value, after a gap, before a version that has begun, or with nothing before it", () => {
+    expect(back(planned, "2026-12-01", "C")).toBeNull();
+    expect(back([valued("a", "A", "2026-01-01", "2026-03-01")], "2026-06-01")).toBeNull();
+    const begun = [valued("b", "B", "2026-10-01"), valued("a", "A", "2026-01-01", "2026-10-01")];
+    expect(back(begun, "2026-09-01")).toBeNull();
+    expect(back([valued("first", "A", "2026-12-01")], "2026-12-20")).toBeNull();
   });
 });
 

@@ -71,11 +71,19 @@ describe("the day a tariff takes over, in the lists", () => {
     expect(await clientRow(client.subscriberId)).toMatchObject({ tariffFrom: NEXT_MONTH });
     const tariffId = await createTariff(client, client.place, { name: "Тариф 2" });
 
-    await changeClientTariff(client.place.programId, tariffId, TODAY);
-    expect(await clientRow(client.subscriberId)).toMatchObject({ tariffName: "Тариф 2", tariffFrom: TODAY });
+    await changeClientTariff(client.place.programId, tariffId, YESTERDAY);
+    expect(await clientRow(client.subscriberId)).toMatchObject({ tariffName: "Тариф 2", tariffFrom: YESTERDAY });
+    await changeClientTariff(client.place.programId, client.tariffId, TODAY);
+    expect(await clientRow(client.subscriberId)).toMatchObject({ tariffName: "Тариф 1", tariffFrom: TODAY });
 
-    await changeClientTariff(client.place.programId, tariffId, NEXT_MONTH);
-    expect(await clientRow(client.subscriberId)).toMatchObject({ tariffName: "Тариф 2", tariffFrom: TODAY });
+    // A version of the same tariff right after another one comes only from a begun version put right on its date (П27):
+    // over the one in force a change back opens none (D97)
+    await changeClientTariff(client.place.programId, tariffId, TODAY);
+    expect((await client.card(client.subscriberId)).tariffHistory).toMatchObject([
+      { tariffId, validFrom: TODAY },
+      { tariffId, validFrom: YESTERDAY },
+    ]);
+    expect(await clientRow(client.subscriberId)).toMatchObject({ tariffName: "Тариф 2", tariffFrom: YESTERDAY });
   });
 
   it("gives an object on the client's tariff the later of its terms and the client's version", async () => {
@@ -114,7 +122,9 @@ describe("the day a tariff takes over, in the lists", () => {
   it("has the migration fill the same day as the app writes", async () => {
     const tariffId = await createTariff(client, client.place, { name: "Тариф 2" });
     await changeClientTariff(client.place.programId, tariffId, YESTERDAY);
-    await changeClientTariff(client.place.programId, tariffId, NEXT_MONTH);
+    // Two versions of the same tariff in a row, by the fix of a begun one (П27, D97)
+    await changeClientTariff(client.place.programId, client.tariffId, TODAY);
+    await changeClientTariff(client.place.programId, tariffId, TODAY);
     const place = await createPlace(client, "Програма 2", "Сервер 2");
     const ownId = await createTariff(client, place, { name: "Свій" });
     const own = await client.createObject({

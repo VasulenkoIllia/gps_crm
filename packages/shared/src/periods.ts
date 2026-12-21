@@ -52,6 +52,8 @@ export interface VersionPlan<T> {
   // A version that has begun and starts later than the new one: the past is not rewritten (objects.md П12)
   blockedBy: T | null;
   closings: { id: string; validTo: string }[];
+  // The version the new one goes on from with no gap, the one in force up to the new date
+  follows: T | null;
 }
 
 // What a new version from `validFrom` does to the ones before it. One of the same date or later closes on its own start,
@@ -69,10 +71,33 @@ export function planVersion<T extends DatedPeriod>(periods: T[], validFrom: stri
   // Open, past the new date, or ending where a version replaced now began: a gap the history already had stays one
   const reachesNewDate = (end: string | null) =>
     end === null || end > validFrom || closings.some((one) => one.validTo === end);
-  if (latest && latest.validTo !== validFrom && reachesNewDate(latest.validTo)) {
-    closings.push({ id: latest.id, validTo: validFrom });
-  }
-  return { blockedBy, closings };
+  const follows = latest && (latest.validTo === validFrom || reachesNewDate(latest.validTo)) ? latest : null;
+  if (follows && follows.validTo !== validFrom) closings.push({ id: follows.id, validTo: validFrom });
+  return { blockedBy, closings, follows };
+}
+
+export interface ReturnPlan {
+  // Versions that have not begun, each closed on its own start (D61)
+  cancelled: { id: string; validTo: string }[];
+  // The version in force that runs on with no end again, or null when it never got one
+  reopened: string | null;
+}
+
+// D97: a new version with the value of the one it goes on from only repeats it. When all it replaces has not begun, the
+// change cancels what is planned, and the version in force runs on; with nothing planned there is nothing to do. A version
+// that has begun stays to a new one of its own date (П27), which is how a mistake is fixed.
+export function planReturn<T extends DatedPeriod>(
+  periods: T[],
+  validFrom: string,
+  today: string,
+  isSameValue: (period: T) => boolean,
+): ReturnPlan | null {
+  const { blockedBy, closings, follows } = planVersion(periods, validFrom, today);
+  if (blockedBy || !follows || !isSameValue(follows)) return null;
+  const cancelled = closings.filter((one) => one.id !== follows.id);
+  const hasBegun = (id: string) => periods.some((period) => period.id === id && period.validFrom <= today);
+  if (cancelled.some((one) => hasBegun(one.id))) return null;
+  return { cancelled, reopened: follows.validTo === null ? null : follows.id };
 }
 
 // К12 of D94: the version whose start a correction may move, the one in force on the day or, when none is, the planned
